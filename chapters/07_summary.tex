@@ -1,0 +1,44 @@
+\chapter{Summary and future work}
+
+\section{Future work}
+There are four major directions in which next iterations of \texttt{Hierarchical Destirec} can follow. 
+
+\begin{itemize}
+    \item Improvements over the data quality and heuristic scoring
+    \item Introduction of the events, costs preferences  
+    \item Implementation of the SA algorithm for user personalization and knowledge graph evolution  
+    \item Introduction of the randomness to the \texttt{GreaterThan} (or extended version of the \texttt{GreaterThan} algorithm)
+\end{itemize}
+
+\subsection{Improvements over the data quality and heuristic scoring}
+
+Even though current data has semantic foundation there a big sparsity in cardinality of the feature types was revealed during evaluation stage. This in turn leads to some features having much better diversity than the others, and overall exhaustion of the algorithm. 
+
+Another extension for the data source problem is that even though its semantically correct, it is not live updated. A certain mechanism of the live update would be added so that the POIs are updated and evolved over time. For example, an idea could be to use TikTok API, which is free for relevancy factor of the score. This can add so needed subjectivity to the scoring, since so far it happens purely on heuristic basis.
+
+\subsection{Introduction of events, costs and preferences}
+As some participants have noted the previous version of the application had more user defined preferences, like costs and months. The challenges of this approach were discussed in the Section \ref{subsec:attributes-reduction} of the thesis. However, by introducing tracable and transparent features of costs and months can leverage the effectiveness of the current application to the new level. An idea that can be used for months region scoring involves introduction of the new \texttt{:Event} type to the ontology. 
+
+\subsection{Implementation of the SA algorithm for user personalization}
+This algorithm was described in great details in the Section \ref{section:possible-extensions}. The central idea is to use user defined signals like \texttt{:UserHistory} or \texttt{:RecommendationFeedback} and incorporate it into the graph propagation algorithm which will use these scores and evolve them over time. These are called influences and their calculated scores will be used as additional summation arguments for better proving better ranking. A flexible system of appending and editing these influences was introduced. In the future vision the user can also invert the effect, so then the influence arguments will act againts similar destinations to the ones that user gave positive signal for. 
+
+
+\subsection{Introduction oof randomness to the \texttt{GreaterThan}}
+This is another proposition which will soften the GreaterThan algorithm more and allow it to generate less predictive and more interesting region recommendations. The idea is to use randomization for as a second step of filtering, after initial \texttt{GreaterThan} has finished. Then additional probabilistic function (trained or approximated) will determine which ones will pass the second stage.
+
+
+\section{Thesis Conclusion}
+
+The primary goal of this work was to introduce new architectural and conceptual model for the \textbf{Destirec} application. The intension was to design a system that not only supports the current functionality but also serves as a robust foundation for future development. 
+
+Central research question that had started this thesis work was: How can a hierarchical structure of the region, that existed already in the application, be leveraged to a meaningful and semantically rich solution. The working hypothesis was that a \textbf{Knowledge Graph} enhanced with \textbf{OWL} rules could encode and propagate logical dependencies between regions and their subregions. Logically, at the base of the hierarchy lie Points of Interest that dictate the overall propagation logic of the features to their parents.
+
+Several approaches on how this could be modelled using Description Logic were introduced. The working approach includes propagating \textbf{RBox} (roles) relationships , rather than instances of \textbf{TBox} classes. This shirt enabled more scalable and semantically grounded region inference. 
+
+After establishing theoretical base of the research, several technologies were used to achieve its implementation phase. Most notably, the Java Spring framework in conjunction with RDF4J enabled a modular and reusable design pattern for interacting with RDF database. To feed knowledge graph with data several pipelines were created, which included fetching POIs, regions and region maps. An ACO optimization algorithm for filtering source information and selecting most representative POIs has been established. Another thing that was developed is a heuristic scoring system to based of Semantic Web avaialble information.   
+
+Building on this foundation, a set of recommendation algorithms were proposed tha exploit the hierarchical structure and propagation mechanisms.Two algorithms were implemented — \texttt{ExactlyAs} and \texttt{GreaterThan} — while a third, the \texttt{SA Algorithm}, was conceptually designed. The emphasis of these algorithms was on constructing SPARQL queries of decent complexity that would serve as both filtering and ranking deterministic algorithms, as well as provide expandability foundation for the API to explain.
+
+To validate this approach, a comprehansive evaluation was conducted. A \textbf{user study} offered practical feedback on usability, while \textbf{quantative} analysis examined the diversity-accuracy tradeoff in between recommendations. Furthermore, the structure and quality of Knowledge Graph were addressed both using visualizations and statistical queries. 
+
+In the end this thesis work presents a multifaceted study on the topics of recommendation systems, semantic web technologies and hierarchical knowledge modelling as well as evaluation strategies, each contributing to the overall system design. The work provides extensive research in both theoretical and practical sense, exploring the potential of knowledge graph solutions to address  the real world problems. 

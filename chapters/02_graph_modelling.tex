@@ -1,0 +1,588 @@
+\chapter{Overview. Graph Modeling}
+
+\section{Knowledge Graph introduction}
+
+Next definition will be heavily inspired by the \cite{nickel2016review}, with added formalism to suit the scope of this thesis.  A knowledge graph (KG later) can be formally defined as a labeled, directed multi-relational graph:
+$\mathcal{G} = (\mathcal{E}, \mathcal{R}, \mathcal{F})$
+where: 
+\begin{itemize}
+    \item $\mathcal{E}$ - is the finite set of entities (nodes/vertices)
+    \item $\mathcal{R}$ - is the finite set of relation types (labels)
+    \item $\mathcal{F}$ - is the set of factual triples, each representing a direct directed edge from subject entity, to object entity via specific relation 
+\end{itemize}
+
+
+Each triple $(h, r, t) \in \mathcal{F}$ encodes that each head $h$ is connected to the tail node $r$ via $r$ represents a structured knowledge within the graph. There are however alternative perspectives on what KG represents: 
+\begin{itemize}
+    \item Knowledge base perspective - is a structured knowledge base where facts, rules, and entities are represented as interconnected nodes and edges, supporting semantic queries and (optionally) reasoning \cite{stanford2021kgintro} .
+    \item Database perspective - from systems perspective, a knowledge graph functions as a specialized NoSQL database, optimized for storing, querying, and reasoning over multi-entity, multi-relational data, supporting efficient retrieval and semantic analysis. 
+\end{itemize}
+
+From now on we will consistently use to the material from TU Dresden Knowledge Graph \cite{kroetzsch2020kgcourse} course for definitions, images and explanations. 
+
+Knowledge graph includes the following features \cite{kroetzsch2020kgcourse}:  
+\begin{itemize}
+    \item structured - represented as specific data structure
+    \item normalised - consisting of small units, non-redundant
+    \item connected - defined by the connections between objects
+    \item explicit - created purposefully with intention
+    \item declarative - does not depend on a framework or algorithm
+    \item annotated - enriched by labels and metadata
+    \item non-hierarchical - not just a tree DS
+    \item large - consists of a big chunk of data
+\end{itemize}
+
+
+Some knowledge bases might be mistakenly considered as knowledge graphs. It is important, however, that all of the mentioned features are represented in the data. Some counter-examples for KG :
+
+\begin{itemize}
+    \item Facebook social graph: structured, normalized, connected, but not explicit
+    \item WordNet: structured dictionary and thesaurus, but with important unstructured content, explicit
+    \item Schema.org: maybe not very connected
+    \item Document stores: structure, but not normalized, connections sub-ordinary
+    \item Wikipedia: mostly unstructured text, not normalized
+    \item Relations database: structured and possible normalized, but the focus not on connections
+\end{itemize}
+
+\section{Two types of knowledge graphs}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[height=0.4\textheight, width=\linewidth, keepaspectratio]{figures/overview/two-types}
+  \caption{Two types of KG (Property based on the left, RDF on the right) \cite{dzone2020rdf_vs_lpg}}
+  \label{fig:two-types}
+\end{figure}
+
+Since there is no universally agreed-upon definition of the KG, its interpretation often varies from one developer to another. As with many technical terms, practical implementation is often dictated by the personal biases of the development team, or committee, thus a wide range of different architectures for the KG have emerged.
+
+Though working with the graphs is possible in any modern programming language, Knowledge Graphs (KGs) demand specialised features to capture rich, complex relationships between entities while remaining efficient and versatile. This lead to emergence of two types of graphs engines, or graph databases in simpler terms:
+
+\begin{itemize}
+    \item \textbf{RDF-based} - web exchange standard that capture hyper-graphs (tri-graphs) in a structured way 
+    \item \textbf{Property-based} - labeled multi-graph with properties assigned to both nodes and edges
+\end{itemize}
+
+Each graph implementation has its own use-cases, weaknesses and strengths. We will try to go deeper into each of them to find out what fits better DestiRec use-case.
+
+
+\section{RFD based}
+
+RDF - or Resource Descriptive Framework is W3C standard \cite{w3crdf}. Invented originally for exchanging graph in the web and creation of the Semantic Web, RDF is a standard that allows to create graphs that are:
+
+\begin{itemize}
+    \item Directed - relations have a direction
+    \item Edge-labeled - each edge can be labeled by an identifier
+    \item Represents a restricted form of multi-graph - trigraph, meaning, multiple edges can exist between same vertices but only if they have different labels
+\end{itemize}
+
+Essentially, RDF graph is a collection of statements, which contain the following:
+\begin{itemize}
+    \item a \textbf{subject} that is an IRI or a blank node
+    \item a \textbf{predicate} that is an IRI
+    \item an \textbf{object} that is an IRI, blank node or a literal
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.7\textwidth, keepaspectratio]{figures/graph-explanations/rdf-incompatible-1.png}
+  \caption{Impossible to model in RDF graph. Rewrite wil happen}
+  \label{fig:rdf-incompatible}
+\end{figure}
+
+It is important to understand the restriction of RDF - multiple edges can exist between the same vertices but only if they have different labels  Fig. \ref{fig:rdf-incompatible}. Sometimes, we can rephrase graph vertices labels. However, this might change the semantic meaning of the model \ref{fig:rdf-rephrased}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.7\textwidth, keepaspectratio]{figures/graph-explanations/rephrased-1.png}
+  \caption{Rephrased label for the property}
+  \label{fig:rdf-rephrased}
+\end{figure}
+
+
+There is one more example that is not so trivially transferrable to RDF-graph. The relationship that we want to capture is bank transactions. Since bank transactions are in many-to-many with other nodes, we can expect that each  \texttt{Student} node will get multiple transactions. 
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.7\textwidth, keepaspectratio]{figures/graph-explanations/multigraph-eg.png}
+  \caption{Another structure incompatible with RDF}
+  \label{fig:rdf-incomp}
+\end{figure}
+
+However, we cannot do that in RDF since no multiple relations exist, as shown in Fig. \ref{fig:rdf-incomp}. 
+
+Another important aspect of the RDF such as types of nodes available for usage in RDF, mainly
+\begin{itemize}
+    \item IRI - defines and identifies resources that appear as vertices on a graph
+    \item Blank Nodes - vertices that are not identified by IRI, mainly used in OWL rules, or to simplify readability 
+    \item Literals - encoded as data values with specific data types
+\end{itemize}
+
+Later, these terms will be reintroduced under the OWL specification when discussing the OWL and reasoning. 
+
+Moreover, RDF graphs have a flat structure - a node cannot include other properties, and all nodes are equally important. This results in the possibility of adapting the atomic-level analysis of the data and their relations; however, both IRIs and such atomic structures make RDF less performant than their counterparts.
+
+\subsection{RDF graphs are hyper-graphs}
+
+
+\begin{figure}[H]
+  \centering
+
+  \subfloat[Modeling limitation of bi-graph (traditional graphs)\label{fig:bigraph-rdf}]{
+    \includegraphics[width=0.48\linewidth]{figures/graph-explanations/traditional-bigraph-representation-of-rdf.png}
+  }
+  \vspace{1em} % optional vertical spacing
+
+  \subfloat[Real modeling using RDF triple-based representation\label{fig:rdf-real}]{
+     \includegraphics[width=0.48\linewidth]{figures/graph-explanations/trigraph-rdf-representation.png}
+  }
+\end{figure}
+
+While the definition of RDF may seem simple, its IRI statements resemble a natural language, its true complexity lies in its ability to adapt and represent the edges and vertices of a graph. Unlike traditional bi-graphs, RDF's adaptability allows vertices to also function as edges in other contexts, thereby becoming edges with their own properties. This adaptability creates a structure where a property can serve as subject, predicate, and object, as depicted in Fig. \ref{fig:bigraph-rdf}. This is the key to RDF's ability to specify everything atomically. This is also something that \textbf{Property graphs simply cannot do} due to their implementational difference between nodes and relationships. 
+
+While property graphs offer a more direct and expressive model for use cases involving repeated interactions between the same nodes (e.g., multiple labeled edges of the same type), they fall short in representing semantic relationships between the properties themselves. RDF, by contrast, excels in capturing such relationships which makes the graph nodes more tightly connected to each other, through this implicit relations. Moreover, an extension of RDF called RDF* supports meta statements, allowing annotations on individual triples, effectively adding graph-level metadata.
+
+In more formal terms, RDF graphs are hypergraphs with ternary edges, where the edges are unlabeled and directed, as shown in Fig. \ref{fig:rdf-real}.
+
+
+\subsection{Why to use IRIs as identifiers}
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[height=0.4\textheight, width=\linewidth, keepaspectratio]{figures/graph-explanations/uri-example.png}
+  \caption{Universal resource identifier}
+  \label{fig:rdfuri}
+\end{figure}
+
+\textbf{Uniform Resource Identifier (URI)} Fig. \ref{fig:rdfuri} - is a sequence of a subset of ASCII characters as defined in RFC 3986. Every URI consists of a string that defines a \emph{scheme}, followed by a colon (:) and another sequence of characters specifying an authority, path query, and fragment Fig. \ref{fig:rdfuri}. International Resource Identifier (IRI) is the extension of the default URI standard with multilanguage support (UTF-8 encoding).  
+
+URI's or IRI's (wlog will be used interchangeably later) is used in RDF.
+
+RDF uses IRIs in two ways:
+\begin{itemize}
+    \item IRI's defined resources that appear as vertices in the graph 
+    \item IRI's are used as edge labels
+\end{itemize}
+
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[height=0.4\textheight, width=\linewidth, keepaspectratio]{figures/graph-explanations/uri-in-semantic-web.png}
+  \caption{IRI as part of semantic web stack \cite{openlink2021layercake}}
+  \label{fig:iri-semnatic}
+\end{figure}
+
+Moreover, IRI not only identify the resource, they also provide semantic meaning Fig. \ref{fig:iri-semnatic} behind it by incorporating the following features: 
+
+\begin{itemize}
+    \item Global uniqueness and scope - allows the built international large-scale knowledge graph
+    \item Standardized web compatibility  - each label could be explained under the IRI and embedded into the HTML pages
+    \item Interoperability and data sharing - supports sharing and linking across applications
+    \item Data integration and fusion - graphs from different sources become compatible and combined into one
+    \item Ownership - IRI's allow specific domains, which could lead to the origin of data
+\end{itemize}
+
+
+\subsection{Evaluation of RDF}
+RDF was created in 1999, and since then, is constantly improved and worked on standards. In one of the latest RDF 1.1 versions, a new feature called datasets was introduced. Dataset is a type of graph that consists of several graphs and has the following features: 
+
+\begin{itemize}
+	\item Useful for organizing RDF data, especially in databases
+	\item Several named graphs are defined by the URI's
+	\item RDF dataset means RDF that might need more than one graph
+\end{itemize}
+
+
+RDF is just one of the semantic modelling frameworks \ref{fig:iri-semnatic}. It has a suite of OWL ontology rules, SPARQL language, and SWRL rules. Other aspects of RDF include parsing and file representations using TURTLE or XML. 
+
+
+\section{Property-labeled Graphs}
+
+Family of Property labeled graphs includes various engines and projects with different approaches to modeling a graph. Though some attempts for standardisation exist specifically from the Neo4j team \cite{rathle2024gqlcypher}, a common consensus has not been reached yet. The interpretations of the graph model are often incompatible between vendors and based on different assumptions. Because there is no common standard, vendors rely on their assumptions on how the best multi-graph could be modelled. However, there are some generalisations that could be made so that we can define Property-labeled Graphs as follows:
+
+\begin{enumerate}
+    \item directed
+    \item vertex-labelled
+    \item edge-labelled
+    \item multi-graph - several versions of the exact same edge may exist
+    \item with self-loops - vertices can have edges to themselves
+    \item with sets of attribute-value pairs (associates with any vertex or edge)
+\end{enumerate}
+
+Thus we can conclude that Property Graphs has complete multi-graph feature. We can classify the Property-labeled Graphs according to the following interpretations of the graph.
+
+
+\subsection{Interpretation 1: Property Graph as Object Model}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[height=0.4\textheight, width=\linewidth, keepaspectratio]{figures/overview/neo4j.png}
+  \caption{Neo4j graph model}
+  \label{fig:neo4j-intro}
+\end{figure}
+
+Graph is modelled as a data-modelling API in programming languages. Graph nodes are Objects, elements inside of the nodes - Properties, and edges as associations. Both edges and nodes are defined by Labels, types that specify each nodes name in the pattern matching scheme. This provides Object Model property graphs with:
+
+\begin{itemize}
+    \item Flexible model
+    \item Rich Metadata as labels
+    \item Native Support of Graph Algorithms
+    \item Intuitive for developers
+    \item Fast and scalable for cloud
+\end{itemize}
+
+As you can see from the example query the syntax if of \texttt{cypher} language is easy but powerful, making an easy entrance to developers: 
+
+\begin{figure}[htpb]
+  \centering
+  \begin{tabular}{c}
+  \begin{lstlisting}[language=Cypher]
+MATCH (p:Person)-[:LIKES]->(m1:Movie)
+MATCH (m1)-[:SIMILAR {delta: d}]->(m2:Movie)
+MATCH (m2)<-[:DIRECTED_BY]-(p2:Person)
+WHERE d > 3.0
+RETURN p, p2
+  \end{lstlisting}
+  \end{tabular}
+  \caption{Example of cypher neo4j query}\label{fig:cypher-query}
+\end{figure}
+
+
+\subsection{Interpretation 2: Property Graph as Relational Database Extension}
+Graphs are viewed by indexing and access layer on top of RDBMS.
+
+\begin{itemize}
+    \item Combines interpretability of graphs with fast relational model
+    \item Easy graph analytics and traversal
+    \item Not as flexible as other interpretations
+\end{itemize}
+
+\subsection{Interpretation 3: Property Graph as Access Layer for RDF}
+Property graphs are stored internally as RDF graphs. Values can be any values supported by RDF- Combines RDF features with property graph intuitive approach.
+
+\begin{itemize}
+    \item Lacks multi-graph features which define most of property graphs
+    \item Significantly slower then object model graphs
+\end{itemize}
+
+
+\section{Graph solutions conclusion}
+
+Now as we discussed all possible implementations of the knowledge graphs we can discuss what will fit DestiRec use case the best. To do that we need to defined Functional and Non-Functional Requirements of the final iteration of the recommendation system.. 
+
+\subsection{Non-functional requirements }
+
+\begin{itemize}
+    \item \textbf{Adaptability} - System should be able to adapt to user needs, through  their personal profile, preferences, and behaviour
+  \item \textbf{Intuitive} – Usage and navigation should be clear and user-friendly.
+  \item \textbf{Available} – System model should be accessible by other applications on the web.
+  \item \textbf{Familiar} – User should feel like system recommendations are based on his/her experience.
+  \item \textbf{Transparent} – System should visualise and be transparent in its decision-making.
+  \item \textbf{Long-term usable} – System should encourage users to return and engage with the application.
+\end{itemize}
+
+While not all non-functional requirements are fully satisfied in the current implementation, they have been carefully considered during the architectural design to support future extensibility.
+
+
+\subsection*{Functional Requirements}
+\begin{itemize}
+  \item \textbf{Inference} – System should allow inference of knowledge from previously known facts.
+  \item \textbf{Semantic meaning} – System should have an ontology to model and organize its data effectively.
+  \item \textbf{Dynamic knowledge} – System should be able to evolve and incorporate new knowledge from both internal and external sources.
+  \item \textbf{Testability} – Model should be testable and verifiable.
+  \item \textbf{User centric} – System should provide personalized recommendations.
+  \item \textbf{Hierarchical decisions} – System should be able to make decisions based on the hierarchy of regions.
+  \item \textbf{Output randomness} – System should offer stochastic behaviour in its recommendations.
+\end{itemize}
+
+
+
+\subsection{RDF vs. Property Graph Data Model}
+
+\begin{table}[H]
+  \centering
+  \renewcommand{\arraystretch}{1.3} 
+    \caption{Comparison of RDF and Property Graph Modelling Paradigms}
+  \label{tab:rdf-property-graph}
+  \begin{tabularx}{\textwidth}{lXX} % No vertical lines, using booktabs style
+    \toprule
+    \textbf{Feature} & \textbf{RDF} & \textbf{Property Graph} \\
+    \midrule
+    Designed for & 
+    Linked Open Data (Semantic Web): publishing and linking data with formal semantics and no central control & 
+    Graph representation for analytics \\
+    \midrule
+    Processing Strengths & 
+    Set analysis operations using SPARQL language \cite{pract_learning_sparql} (similar to SQL) with schema abstraction and flexibility & 
+    Graph traversal and broad support in graph analytics and ML libraries \cite{neo4j_graph_data_science} \\
+    \midrule
+    Data Management Strengths & 
+    Interoperability via global identifiers \newline
+    Schema and protocol standards (RDFS/OWL, SPARQL) \newline
+    Reasoning and inference support \newline
+    Data validation and typing \newline
+    Multilingual support & 
+    Compact serialization \newline
+    Shorter learning curve \newline
+    Functional graph traversal language (e.g., Gremlin) \\
+    \midrule
+    Main Use Cases & 
+    Data-driven architecture \newline
+    Master/reference data sharing \newline
+    Knowledge representation \newline
+    Data federation \newline
+    Metadata management & 
+    Graph analytics \newline
+    Path search \newline
+    Graph Data Science \newline
+    Fraud Detection \newline
+    BOM Analysis \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+
+\section{RDF as KG modeling framework}
+
+RDF provides a robust, formal method of representing KG and working with them. While it lacks the flexibility given by Property-based methods, its features are well-aligned with the functional requirements of the application.
+
+\begin{itemize}
+    \item Open Source Compatible RDF Resources
+    \item Powerful Inference Capabilities
+    \item Testability and quality assurance
+    \item Standardised Ontology Definition
+\end{itemize}
+
+
+However, there are still significant downsides in using RDF databases, which include: 
+
+\begin{itemize}
+    \item \textbf{Algorithmic Complexity} – Implementing Graph Data Science algorithms, such as centrality algorithms, may be less straightforward and potentially more resource-intensive with RDF.
+    
+    \item \textbf{No Multi Graph Support} – Might become a problem when modeling recurring events (e.g., repeated relationship $user_x:hadTrip \ region_x$). Limitations can be addressed by careful modeling.
+    
+    \item \textbf{Performance Concerns} – Due to the usage of IRIs, RDF graphs might face performance limitations. However, in the case of DestiRec, this might only cause minor differences.
+\end{itemize}
+
+
+
+
+
+\chapter{Technical implementation details}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[height=0.2\textheight, width=\linewidth, keepaspectratio]{figures/destirec-architecture.png}
+  \caption{Tiered architecture of Destirec application}
+  \label{fig:new-arch}
+\end{figure}
+
+Fig. \ref{fig:new-arch} shows updated architecture design of the DestiRec. Two new tiers that appear are
+
+\begin{itemize}
+    \item \textbf{RDF4j server} - business logic hub for KG based application representation. 
+    \item \textbf{GraphDB database} - database layer that is using free license version of GraphDB product
+\end{itemize}
+
+
+\section{RDF4J Server}
+RDF4J server is Spring Boot based application that controls the execution and delivery of knowledge graph triples into the database and from database using RDF4J framework \cite{rdf4j}. Initially thought as a simple Java server, upon complexity increase it was decided to move to a more hands-on REST application solutions, which Spring \cite{spring} framework provides via its API and architectural design (usage of dependency injection architecture). Another important aspect why it was decided to move to Spring based application is integration of the main library for RDF-based logic - RDF4J, which has a Spring integration layer, with some custom classes to easy up usage of RDF-based graphs. Here is the overview of the libraries before we go deeper into applications architectural design on a more concrete level. 
+
+\begin{table}[H]
+\centering
+\caption{Key Libraries Used in the Application}
+\begin{tabularx}{\textwidth}{lX}
+\toprule
+\textbf{Library} & \textbf{Purpose} \\
+\midrule
+\texttt{spring-boot-starter-data-jdbc} & JDBC-based data access layer using Spring. \\
+\texttt{spring-boot-starter-jdbc} & General JDBC infrastructure support. \\
+\texttt{spring-boot-starter-web} & RESTful web service support. \\
+\texttt{spring-boot-starter-batch} & Batch job processing and scheduling. \\
+\texttt{spring-boot-starter-webflux} & Reactive web application development. \\
+\texttt{rdf4j-spring} & Spring-based integration with RDF4J for RDF storage and reasoning. \\
+\texttt{rdf4j-storage} & RDF4J storage backend for managing repositories. \\
+\texttt{rdf4j-tools-federation} & Enables federated SPARQL queries across multiple endpoints. \\
+\texttt{owlapi-distribution} & Core OWL API for manipulating OWL ontologies. \\
+\texttt{owlapi-rio} & RIO-based parsers/serializers for RDF/OWL data. \\
+\texttt{org.semanticweb.hermit} & HermiT reasoner for OWL 2 ontologies. \\
+\texttt{owlexplanation} & Provides justifications for inferred axioms in OWL ontologies. \\
+\texttt{commons-lang3} & Utility methods for Java (e.g., string manipulation). \\
+\texttt{commons-math3} & Mathematical and statistical functions. \\
+\texttt{org.graalvm.polyglot:polyglot} & Embedding polyglot languages in Java applications. \\
+\texttt{org.graalvm.polyglot:js} & Embeds JavaScript execution within the JVM using GraalVM. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+
+
+\section{Application structure}
+RDF-based backends are not as popular as their relational database counterparts. While relational databases have a strong structure, graph databases usually have really extendable and flexible schema. This is one of the main advantages of graphs, that they can be scaled up fast on top of existing designs. Nevertheless, there are still lots of repetitive scenarios, called CRUD operations that happen in REST based applications. 
+To provide a simple way of extending and interacting with the application's current state (which is the motive for working with frameworks and standardized solutions), we developed an application pattern that allows new developers to easily extend the current application design. As a tradeoff, this standardized approach lacks some flexibility; non-standard and flexible queries cannot be maintained using this approach. However, the usage of the default RDF4J API of the repository connection and statement generations are not restrictive. Here is the overview of the standard packages used in the application.
+\newpage
+
+% \begin{lstlisting}[caption={Project Directory Structure}]
+% project-root/
+% ├── src/
+% │   └── main/
+% │       ├── java/
+% │       │   └── org/destirec/app/
+% │       │       ├── entityName/
+% │       │       │   ├── EntityMigration.java
+% │       │       │   ├── EntityConfig.java
+% │       │       │   ├── EntityOntology.java (optional, sometimes inside EntityMigration.java)
+% │       │       │   ├── EntityDto.java
+% │       │       │   ├── EntityDtoCreator.java
+% │       │       │   ├── EntityDao.java
+% │       │       │   ├── EntityService.java        (optional)
+% │       │       │   ├── EntityController.java     (optional)
+% │       │       │   ├── ...                       (helper classes, optional)
+% │       │       │   └── .../                      (subdirectories, optional)
+% │       │       └── preferences/
+% │       └── resources/
+% │           └── application.yml
+% ├── build.gradle.kts
+% └── README.md
+% \end{lstlisting}
+
+\begin{verbatim}
+project-root/
+|-- src/
+|   |-- main/
+|   |   |-- java/
+|   |   |   `-- org/destirec/app/
+|   |   |       `-- entityName/
+|   |   |           |-- PreferenceMigration.java
+|   |   |           |-- EntityConfig.java
+|   |   |           |-- EntityDto.java
+|   |   |           |-- PreferenceDtoCreator.java
+|   |   |           |-- EntityDao.java
+|   |   |           |-- EntityService.java       (optional)
+|   |   |           |-- EntityController.java    (optional)
+|   |   |           |-- ... helper classes       (optional)
+|   |   |           |-- ... subdirectories       (optional)
+|   |   |-- resources/
+|   |       |-- application.yml
+|-- build.gradle.kts
+|-- README.md
+\end{verbatim}
+
+
+Such a structure directly results in a Spring REST API endpoint compatible integration, making it a good alternative to the standard relational database approach. 
+
+\subsection{Migration classes}
+
+Since DestiRec backend was created with the idea of configuration as code, all internal triples of the Knowledge Graph that are responsible for schema definitions, are migratable from the codebase of the backend via \texttt{XMigration.java} classes. This approach allows for easy initial setup of the database in any environment, when the database is connected. Simple RDF/RDFS triples that do not require axiomatic strictness are provided here via builder pattern.  
+
+\begin{figure}[htpb]
+  \centering
+  \begin{tabular}{c}
+  \begin{lstlisting}[language=Java]
+    @Override
+    protected void setupProperties() {
+        builder.add(get(), RDF.TYPE, OWL.CLASS)
+                .add(get(), RDFS.SUBCLASSOF, FOAF.PERSON)
+                .add(get(), RDFS.SUBCLASSOF, TopOntologyNames.Classes.ACTOR.rdfIri())
+                .add(get(), RDFS.COMMENT, "A user of an application");
+    }
+  \end{lstlisting}
+  \end{tabular}
+  \caption{Example of internal migration setup of for User class}\label{fig:region-structure}
+\end{figure}
+
+Even though, RDF by itself does not have a structure or hierarchy, the semantics around it has. In RDF you can specify two main types of objects which will be considered as database schemas:
+
+\begin{itemize}
+    \item \textbf{RDF Classes} - represented by \texttt{OWL.Class} IRI. These IRIs are highly sparse in the database and are used for class labelling and pattern matching as well as OWL modelling. 
+    \item \textbf{RDF Properties} - could be instances of \texttt{OWL.OBJECTPROPERTY} or \texttt{OWL.DATATYPEPROPERTY}. These act as relationship nodes. Even though by themselves they can act as subjects in RDF triples, it is usually meta information about their usage. Most of the time they are used in a property place of the RDF sentence. \texttt{OWL.OBJECTPROPERTY} have their range pointing to other IRIs or subjects in RDF, while \texttt{OWL.DATATYPEPROPERTY} range is represented by literals.
+    \item \textbf{Blank Nodes} - blank nodes are special types of RDF entities, without IRI attachment. They were added in the second version of the RDF standard (RDF 1.1) and are mainly used in the DestiRec application context for the axioms generations. Even though simple to write in the Turtle encoding, they are extremely hard to replicate using code migration approach. It was hard to do so, since the \texttt{INSERT} query is very different for bnode compared to other classes, however, it was added in the later version of the application (example migration of Java list into RDF.LIST class instance).
+\end{itemize}
+
+Migration classes can also incorporate definitions of ontology, if there is such requirement for their entity (e.g. Region entity needed two separate ontology classes for defining its rules), which will be discussed in the next chapter.
+
+
+\subsection{Dao classes}
+
+Another four required classes mentioned in Fig. \ref{fig:dao-class} can be seen as preparatory classes for the \texttt{Dao} class usage. In fact, in their purest form Dao classes have only constructor that provides all the class singletons which Spring pattern matched inside its parent class:
+
+\begin{figure}[htpb]
+  \centering
+  \begin{tabular}{c}
+  \begin{lstlisting}[language=Java]
+    @Repository
+    public class MonthDao extends GenericDao<MonthConfig.Fields, MonthDto> {
+        public MonthDao(
+                RDF4JTemplate rdf4JTemplate,
+                MonthConfig modelFields,
+                MonthMigration migration,
+                MonthDtoCreator dtoCreator,
+                DestiRecOntology ontology
+        ) {
+            super(rdf4JTemplate, modelFields, migration, dtoCreator, ontology);
+        }
+    
+        @Override
+        public MonthDtoCreator getDtoCreator() {
+            return (MonthDtoCreator) super.getDtoCreator();
+        }
+    }
+  \end{lstlisting}
+  \end{tabular}
+  \caption{Example of DAO class}\label{fig:dao-class}
+\end{figure}
+
+
+This way we let the parent class to deal with all the internal complexities of transforming RDF triples into the Java classes, including the complexities of aggregations, select statements and insert data patterns. Of course, there are plenty of examples, when this approach needs extension which we can safely implement in the child class by using RDF4JTemplate class singleton. 
+
+\subsection{Config classes}
+To effectively bind RDF triples to a logical entity, we need a set of configuration rules for that entity. Dao class internally performs multiple operations and for all of them we need to provide some kind of guidance. The most important ones are: 
+\begin{enumerate}
+    \item What kind of fields should DAO select from RDF to create a DTO
+    \item What are the predicates that connect fields with our target class IRI 
+    \item How to name the variables inside SPARQL queries generated by DAO, with preserved readability 
+    \item What should be the type of the field once it is serialized into RDF 
+    \item Which properties are optional and could be ignored during selection of statements
+\end{enumerate}
+
+\subsection{Dto classes}
+
+A Dto class represents an RDF class instance with all its related object as a Java class. Dto classes are accepted by Dao classes as part of the update/create pattern (same principle in the RDF database, since as mentioned before, RDF databases cannot have diverse edges with the same IRI name, so we update triples and not instances). 
+
+An important requirement of Dto classes in  DestiRec is to implement the \texttt{getMap} method, which transforms the class properties of the Dto into a map structure for RDF serialization. The structure of the map is defined with the fields of Config classes that preserve enums for the fields available from/to RDF.
+
+\subsection{DtoCreator classes}
+Dao classes need one last class to complete its puzzle - how to create Dto classes from the RDF triples encoded inside Java Map class. We need a central place to validate and create new Dto classes which is the primary responsibility of DtoCreator classes. 
+
+
+\subsection{RDF4J Capabilities}
+RDF4J is an open source modular Java framework for working with RDF data. It has almost all features for not only working with external databases like GraphDB, via HTTP endpoint, but also acting as a standalone RDF repository provided by the SAIL API. This library has vast capabilities, which was mainly used for the following purposes in our application:
+
+\begin{itemize}
+    \item Building blocks for RDF triples 
+    \item RDF parsing and formatting
+    \item Programmatic Queries generation 
+    \item Connection with external RDF repository 
+    \item Federated Queries to Open Semantic Web
+    \item Internal Sail Database (test mode)
+\end{itemize}
+
+\subsection{OWLApi and HermiT reasoner}
+Even though RDF4J provides most tools for working with the RDF triplestores, its reasoner is outdated and not recommended for usage, and its OWL integration is mostly partial. That is why another dependency was included for construction of OWL axioms and rules - OWLAPI. HermiT reasoner was used as part of experimental setup for local Sail repository database, and it still available to be used under a certain application configuration. The formal rules which are defined using OWL API on application level, will be discussed in further detail in the next chapter \ref{chapter:semantic-model}. 
+
+
+\section{GraphDB}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[height=0.4\textheight, width=\linewidth, keepaspectratio]{figures/graphdb-userinterface.png}
+  \caption{Workbench user interface}
+  \label{fig:rdfuri}
+\end{figure}
+
+GraphDB being built on top of RDF4J library is a highly efficient, robust and scalable RDF database, with SPARQL. GraphDB is an excellent extension over the native RDF4J repositories since it provides similar functionalities, but with much better efficiency, multiple built-in plugins, and real-time inferencing engine. Moreover,  GraphDB provides excellent user interface access via its Workbench application. On top of simplified testing of SPARQL queries with built-in autocomplete, Workbench provides access to different graph visualizations, ranging from simple chunky chart of its classes relationships, to the exploration of its graph structure via Visual Graph feature.  
+
+\section{Conclusion}
+
+Naturally, this section did not describe all the architectural nuances and design patterns used in the DestiRec application. However, this should give a good overview of the stack used for the next steps of defining OWL rules and graph structure.

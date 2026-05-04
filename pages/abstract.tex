@@ -1,0 +1,26 @@
+\chapter{\abstractname}
+
+This master's thesis explores the application of Knowledge Graphs (KG) in recommender systems, specifically focusing on DestiRec, a content-based filtering system for tourism. The aim is to integrate the Knowledge Graph approach into the existing content-based filtering framework, enhancing it through three primary strategies: (i) improving data quality and (ii) refining data modelling and (iii) showcasing algorithms on top of the KG setup. These algorithms are developed to optimise the system's architecture. The primary goal is to provide not only syntactic but also semantic insights into the relationships between regions and their internal structures (e.g. Points of Interest). This is achieved through the implementation of Ontology Web Language (OWL) rules based on an graph database. The intention is to establish a hierarchy of regions that propagates rules and features from the bottom up, thereby providing the rationale behind each score or decisions made within the system.
+
+
+
+\makeatletter
+\ifthenelse{\pdf@strcmp{\languagename}{english}=0}
+{\renewcommand{\abstractname}{Kurzfassung}}
+{\renewcommand{\abstractname}{Abstract}}
+\makeatother
+
+%\chapter{\abstractname}
+
+%%TODO: Abstract in other language
+%\begin{otherlanguage}{ngerman} % TODO: select other language, either ngerman or english !
+%
+%\end{otherlanguage}
+
+
+% Undo the name switch
+\makeatletter
+\ifthenelse{\pdf@strcmp{\languagename}{english}=0}
+{\renewcommand{\abstractname}{Abstract}}
+%{\renewcommand{\abstractname}{Kurzfassung}}
+\makeatother

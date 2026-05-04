@@ -1,0 +1,161 @@
+\chapter{Introduction}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.8\textwidth]{figures/introduction/foundational-models}
+  \caption{Foundational models for recommender systems from \cite{raza2025comprehensivereviewrecommendersystems}}
+  \label{fig:foundational-model}
+\end{figure}
+
+
+The problem of studying user preferences and making recommendations has been a central topic in the Machine Learning community for over half a century. Since the early days of the first algorithms like Nearest Neighbour \cite{dong2022briefhistoryrecommendersystems}, tremendous progress has been made in this area. 
+
+
+However, engineers still face significant challenges regarding user preference adaptations and application personalization. This problem is also relevant in the tourism section, so the DestiRec application idea was created. The paper \cite{noubari2023dynamicadaptationuserpreferences} laid the foundations of \href{https://destination-finder-production.up.railway.app/}{DestiRec} application. The authors successfully implemented the idea of dynamic adaptation of user preference based on user input and content-based recommender methodologies.
+
+
+The application's second iteration \cite{saricaImprovingWebbasedDestination} focused on improving existing software by adding backend implementation with additional user preferences, like time selection and budgeting. Moreover, the application had new functionalities on the front end (novice and advanced modes). The content-based algorithm was also improved to adjust to new budget selection scenarios. 
+
+The third iteration \cite{cristeaImprovingWebbasedDestinationa} aimed to create a personalized experience and user management, with new attributes considered for the recommendation score evaluation. Moreover, user management provided the application with the source of user-based data, which allowed the creation of an experimental regions-to-history similarity matrix approach for personalized recommendation.
+
+
+\section{Challanges in Tourism Recommendation}
+
+
+To talk about the improvements proposed in this paper, it necessary to look the classification of challanges of tourism recommendation as a whole and the problems they highlight \cite{rschallanges}. 
+
+\subsection{Personalization} 
+Personalization can be viewed as part of the context-awareness of the system. More specifically it tries to answer to these questions:
+
+\begin{enumerate}
+    \item Who is the user?
+    \item When and why user uses recommendation?
+    \item What is important for this specific user?
+\end{enumerate}
+
+Personalization is important part of any recommender framework, since it allows to define the scope and apply individual scoring for each user, considering their individual needs, values.
+
+\subsection{Adaptability} 
+The world is volatile and dynamic environment, where each timeframe's changes can affect or completely dismiss previously made results. This might make some recommendations outdated and unnecessary. While the personalisation is concerned about the effects that the current context has on the system, adaptability ensures that the system considers and updates its context dynamically. Some problems that arise from adaptability challenge are:
+
+\begin{enumerate}
+    \item Cold-start problem \cite{rs-cold-start}
+    \item Flexibility to data-sources and data-sparsity
+    \item Runtime decision making
+\end{enumerate}
+
+\subsection{Explanability} 
+A current trend in recommender systems is to make the filtering clear and transparent to the user \cite{explanable-ai-trends}. DestiRec tries to convey to this principle making decision based on the user input and showing visually why the decision was made. Creating an explanable system might solve the following problems:
+
+\begin{enumerate}
+    \item Transparent recommendation
+    \item Visualization of recommendation decision
+    \item Trustedness and fairness
+    \item Testability and evaluability
+\end{enumerate}
+
+
+\subsection{Reasoning}
+Similar to explainability the system should tell why it made such decision, to reason it \cite{kg-reasoning}. In the end the user might agree with the justification or not. This creates a perfect environment feedback loop scenario which might further improve recommendations.
+
+
+\begin{enumerate}
+    \item Formal decision making
+    \item Traceability of the decision
+    \item Interoperability
+\end{enumerate}
+
+\subsection{Summary}
+
+
+It is beyond the scope of this Master's thesis to solve all these challenges. However, a very important aspect of this thesis work is to look into the formalisation, using Description Logics, of the functional requirements set up by the knowledge engineer, as well as limitations and advantages of this approach. The other aspect is the adaptability of the system. Knowledge graphs even though provide comprehensive knowledge, still show only a snapshot of information rather than a temporal systematic overview. There are some approaches to add the time dependency into the knowledge graph, as is shown in this comprehensive summary by DLLMA course of TUM \cite{temporalKG2025}, making it more like an organism that evolves over time than a static system. 
+
+
+\section{Tradeoffs in Recommended Systems}\label{section:tradeoffs-rs}
+
+It's a common phenomena in computer science that in order to improve one aspect of the system the other aspects might be compromised to meet specific functional or non-functional requirements. These inevitable situations, known as tradeoffs, can hinder the pursuit of optimal solutions. It's crucial to acknowledge and address these tradeoffs early on, as they can block the path to most optimal outcomes.
+
+According to my evaluation, some of the most important tradeoffs in Recommender Systems are:
+
+\subsection{Conventional - Creative}
+
+\textbf{Challenge: Balancing between familiar recommendations and novel, exploratory ones} \\ 
+A key challenge in modern recommender systems lies in balancing user preference for familiar content with their occasional desire for novel or exploratory experiences. Although people often follow conventions and prefer what they already know, they sometimes seek to step outside their comfort zones and try something new. 
+
+In game theory this is sometimes referred to as Allais paradox \cite{allais-paradox}, and refers to the situations when people tend to act irrationally and sub-optimally. While such behavior is not inherently negative, it introduces complexity into recommendation strategies. In some cases, these tendencies act as self-filtering mechanisms. The study from this paper  \cite{ribeiro2023amplificationparadoxrecommendersystems} had shown that automated audits which blindly follow recommendations, result in increasingly extrene content, like conspiracies and misinformation. This result again signifies how important is to hold the right balance between exploration vs exploitation tradeoffs.
+ 
+
+Let us look at this problem from a computer science perspective. This problem is called \cite{rschallanges} diversity problem in academia, and it can be caused by multiple reasons such as:
+
+\begin{enumerate}
+    \item Small solution space - the dataset is too small or sparse to provide diversity 
+    \item Algorithmic robustness - the algorithms are too robust and rule-based that they cannot provide enough randomness to the user  
+\end{enumerate}
+
+Improving on diversity typically comes at cost of reducing accuracy requiring system designers to carefully tune algorithms to find the right balance between reliability and user satisfaction \cite{peng2023reconcilingaccuracydiversitytradeoffrecommendations}.  
+
+
+\subsection{Formal - Informal}
+
+\textbf{Challenge: Choosing between a structured, well defined system and flexible adaptive one} \\ 
+
+Formal recommendation systems, such as rule-based or knowledge-driven approaches, are built on structured frameworks that offer consistency, transparency, and ease of interpretation. These systems allow for clear reasoning about recommendations and facilitate debugging and user trust. However, formal systems often struggle to capture the complexity and diversity of user preferences, limiting their adaptability and scope, especially when dealing with large-scale or rapidly evolving datasets \cite{rschallangerulebased}.
+
+On the other hand, we have informal systems, such as neural networks and Generative AI (GenAI), which demonstrate superior recommendation capabilities based on the sheer amount of big data they accumulate and their black-box implementation. However, it is impossible to trace how the decisions are being made with one hundred percent certainty. One of the current advances in computer science is a combination of both strategies, feeding the neural networks via methods like pre-training of Retrieval Augmented Generation (RAG) that provides some excellent results \cite{lewis2021retrievalaugmentedgenerationknowledgeintensivenlp}. The trend also has moved to the graph database systems, where each vendor provides some GenAI integration, giving the best of both worlds - we know where the data is coming from and how it is structured. At the same time LLMs by using and producing reasonings over it lead to better quality of results and less halucinations. \cite{llmkg}. Tools like long-chain can communicate directly with the APIs of the graph databases like, Neo4j, to provide even graph outputs that show the reasoning behind \cite{neo4j_kge_tutorial}.  
+
+
+\section{Methodology and goals}
+
+The core objective of this thesis is to provide an alternative to the current content-based recommendation system used in the DestiRec application by leveraging knowledge graph modelling and structured data collection. This approach aims to achieve a richer representation of regions and more expressive semantics. A key contribution of the proposed solution is the explicit incorporation of a hierarchical structure of regions — an aspect that existed in the previous dataset but was never utilised as a formal concept.
+
+The current focus is on designing this regional hierarchy in a way that offers both semantic clarity and algorithmic advantages. The underlying hypothesis is that a more structured data model, rooted in traceable sources, benefits both users—who can better understand the basis of recommendations—and future developers—who gain a reliable foundation for extending and refining recommendation algorithms.
+
+Knowledge graphs are selected as the primary modelling paradigm because they uniquely enable the integration of semantic expressiveness with systematic, data-driven development. This methodology builds upon and advances traditional recommendation approaches by combining formal structure with scalable, interpretable data representations.
+
+\newpage
+
+\section{Previous Destirec Design Overview}
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1\textwidth]{figures/destirec-v1}
+  \caption{First version Destirec application UI}
+  \label{fig:foundational-model}
+\end{figure}
+
+
+The idea of the Destirec application is simple, yet effective - users are able to select predefined region features preferences, like \texttt{Architecture:50} and based on their decision the system provides recommendation. Thus, we have user inputs displayed from the left side and results from on right side. From previous user studies it became obvious that one of the most important parts of the application is its interactiveness. There are some other dimensions in which current thesis work will try to improve the current design. Here is the overview:
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[height=0.3\textheight]{figures/destirec-recommender-architecture.png}
+  \caption{General content-filtering recommender system architecture pipeline (Source \cite{semantic-rs}) }
+  \label{fig:current-destirec-arch}
+\end{figure}
+
+Another aspect is the overall architectural completeness of the current system. From the Fig. \ref{fig:current-destirec-arch} we can see the elements that could be still improved under the current design. However, the goal of this thesis is more to explore alternatives under the same user interaction framework to the current solutions than simple improvements over existing design. Main changes that current implementation brings are summarised the Table \ref{tab:compare-v1-v2}. 
+
+\begin{table}[H]
+  \caption[Comparison between previous DestiRec and KG-empowered DestiRec]{Comparison between previous DestiRec and KG-empowered DestiRec}
+  \label{tab:compare-v1-v2}
+  \centering
+  \renewcommand{\arraystretch}{1.4}
+  \begin{tabular}{p{4cm} p{5cm} p{5cm}}
+    \toprule
+    \textbf{Compared by} & \textbf{DestiRec} & \textbf{KG DestiRec} \\
+    \midrule
+    Business logic and Algorithm location & Frontend centric & API accessible \\
+    Algorithmic approach & Linear difference-based scoring & Semantic filtering using SPARQL queries \\
+    Regions structure & Flat parent-child relations with no formal semantics & Hierarchical regional model using OWL-based reasoning \\
+    Data source & Precomputed scores without provenance & Traceable, testable scoring with repeatable evaluation cycles \\
+    Explainability & Opaque recommendation logic & Transparent logic via ontology structure and traceable queries \\
+    Extensibility & Limited to current dataset and structure & Easily extendable via a code-first modelling strategy \\
+    Inference capabilities & None & Based on OWL inference and usage of semantic reasoners \\
+    User personalisation & Based on history and static collections & Based on semantic activation mechanisms \\
+    Solution space & Fixed: 192 predefined regions & Dynamic: solution space is configurable  \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+

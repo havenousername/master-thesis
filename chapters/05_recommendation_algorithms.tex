@@ -1,0 +1,758 @@
+\chapter{Recommendation algorithms}
+
+Going back, the introduction chapter Fig. \ref{fig:current-destirec-arch} shows the standard architecture of the content filtering platform and things that are either missing or need improvement in DestiRec. 
+
+Here is an updated version of a similar architecture but the current KG-driven approach taken that was described in this thesis:  
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1\linewidth]{figures/recommendations/destirec_algorithms.png}
+  \caption{Overview of the components and their dependencies in DestiRec}
+  \label{fig:new-arch}
+\end{figure}
+
+
+
+Since both the data generation and the database model are ready, we can finally focus on the algorithms that will provide the filtering mechanism over the regions. We can use several strategies to leverage the current design to provide recommendations, depending on the goal and expressivity of the system. However, if we look at the dimensions of the attributes of the problem, we will find the following strategies we could use:
+
+\begin{itemize}
+    \item \textbf{Quality dimension} - we create the score for regions depending on \texttt{target x actual} qualities of the features between matrix preferences and regions 
+    \item \textbf{Region level dimension} - the scores are influenced by the nested qualities of the regions
+    \item \textbf{Feature dimension} - this leads to multi-attribute optimization problem. Each attribute or feature might have its influence weight, and their aggregation should be presented by an unknown function $f$.
+\end{itemize}
+
+Ideally, the algorithm that is presented will use as much information as possible for its recommendations. In terms of tools, we have the following:
+
+\begin{itemize}
+    \item \textbf{Description Logics Inference} - infer via DL constructors new recommendations out of the regions 
+    \item \textbf{SPARQL Driven} - create SPARQL queries that would provide recommendations 
+    \item \textbf{Alternative solutions} - all other algorithms that are done in code 
+\end{itemize}
+
+
+\section{Recommendation Inferences and practicality of such approach}
+
+The \texttt{Quality} relations classification via inference provides a solid foundation for the upcoming algorithms. They lay down the structural dependencies between regions, features, and qualities, which could be used for further heuristics in the following stages. In this section, we will review how a recommendation algorithm could be implemented using DL tools and why this might be an impractical approach. 
+
+We already have the following structure both for the \texttt{RegionLike} (includes \texttt{Region} and \texttt{POI} classes) and for the \texttt{Preferences} which are bound to user: 
+\begin{equation}
+\begin{aligned}
+    &Preference \equiv \exists hasAuthor.User \sqcap \forall hasQuality.Quality \sqcap \exists hasQuality.Quality \sqcap \exists hasFeature.Feature  \\ 
+    &\top \sqsubseteq \le 1 hasAuthor.User \\
+    &RegionLike \equiv Object \sqcap \sqcap \forall hasQuality.Quality \sqcap \exists hasQuality.Quality \sqcap \exists hasFeature.Feature
+\end{aligned}    
+\end{equation}
+Since the qualities are propagated from the features directly onto their parent classes, we can apply DL constructors and develop recommendation methods. The one that makes sense here is \texttt{Intersection} constructor with quantifiers on the \texttt{hasQuality}. Thus, we can come up with two appropriate classification strategies. 
+
+\begin{equation}
+    \begin{aligned}
+        &ExistentialRecommendation \equiv \exists hasQuality.Quality \sqcap RegionLike  \sqcap Preference\\
+        &UniversalRecommendation \equiv \forall hasQuality.Quality \sqcap RegionLike \sqcap Preference \\
+    \end{aligned}
+\end{equation}
+
+We can use two default strategies in semantic recommendations using the current design. However, the same rules could be expressed directly as SPARQL queries as well: 
+
+\begin{figure}[H]
+  \centering
+  \begin{lstlisting}[language=SPARQL]
+  SELECT ?r {
+  	 ?r a : RegionLike . 
+     ?r :hasQuality ?quality .
+     ?p a :UserWithPreference . 
+     ?p :hasQuality ?quality .
+   }  
+  \end{lstlisting}
+  \caption{Existential recommendation using SPARQL}
+  \label{fig:existential}
+\end{figure}
+
+
+\begin{figure}[H]
+  \centering
+  \begin{lstlisting}[language=SPARQL]
+SELECT ?r ?p ?hasQuality WHERE {
+  ?r a :RegionLike .
+  ?p a :UserWithPreference .
+  
+  FILTER NOT EXISTS {
+    ?r :hasQuality ?q .
+    ?r ?hasQuality ?q .
+    ?hasQuality rdfs:subPropertyOf ?q
+    FILTER NOT EXISTS {
+      ?p :hasQuality ?q .
+      ?p ?hasQuality ?q .
+      ?hasQuality rdfs:subPropertyOf ?q
+    }
+  }
+}
+  \end{lstlisting}
+  \caption{Universal recommendation using SPARQL}
+  \label{fig:universal}
+\end{figure}
+
+
+
+So, the question then becomes how OWL implementation of the same logic differs from the SPARQL query. Generally, it can be generalized in the following table: 
+
+\begin{table}[H]
+  \centering
+  \renewcommand{\arraystretch}{1.3}
+  \caption{Comparison between DL-driven recommendation and SPARQL queries}
+  \label{tab:comparison-dl-sparql}
+  \begin{tabularx}{\textwidth}{
+    >{\hsize=0.5\hsize}X  % Smaller fixed width for the first column
+    >{\hsize=1.25\hsize}X  % Expand second column
+    >{\hsize=1.25\hsize}X  % Expand third column
+  }
+    \toprule
+    \textbf{Feature} & \textbf{Description Logics / OWL} & \textbf{SPARQL Pattern Matching} \\
+    \midrule
+    Expressivity & 
+    DL provides a decidable fragment of the logic with strong formal guarantees but limited expressibility. & 
+    SPARQL offers expressive graph querying, including filtering and graph traversal capabilities. \\
+    
+    Algorithmic Speed & 
+    Slower due to tableau-based reasoning, which might require materialization & 
+    Query execution is usually faster and benefits from database indexing and query planning. \\
+    
+    Execution Time & 
+    Typically performed at compile-time or during reasoning pre-processing. Limited runtime reasoning is possible in some systems (e.g., GraphDB). & 
+    Queries are always executed at runtime against the current dataset. \\
+    
+    Algorithm Adaptability & 
+    Axioms and logic in OWL are static and require ontology changes for adaptation. & 
+    Queries can be modified dynamically to adjust to changing functional requirements. \\
+    
+    Classification vs. Computability & 
+    DL-based systems avoid arithmetic to preserve decidability. & 
+    SPARQL supports basic arithmetic and custom functions, which could be used both for scoring and filtering \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+The key negative conclusion of this thesis is that, despite its strong theoretical foundation, DL is ultimately not well suited for implementing recommendation algorithms in practice. While DL is well-suited for defining structured ontological rules and creating consistent data modeling, it lacks flexibility, procedural expressiveness, and runtime adaptability. Therefore, the recommendation logic will primarily be used in SPARQL, a more suitable alternative. Additionally, alternative approaches will be discussed in the following sections, which will end up in the real-life demonstration at the end of the chapter.
+
+
+\section{SPARQL based recommendation algorithms}
+
+SPARQL-based approaches will try to create appropriate filtering and scoring of each region based on some heuristics defined below. The goal is to encompass region dimensions, like their features and qualities. 
+
+Generally, when considering the scores that the user gives to features like, e.g., Nature in the application, it is expected that the final recommendation will give regions in which the qualities of the features will at least match his expectations. 
+
+Thus, there are generally two strategies that were conceptualized mainly:
+
+\begin{enumerate}
+	\item \textbf{Exactly what user wants strategy} - provide region recommendations with the same qualities for the features as the user preference. 
+	\item \textbf{Bigger or same as user wants strategy} - provide region recommendation with bigger or precisely the same qualities for the features as user preference has it.  
+\end{enumerate}    
+
+
+We will talk about each strategy separately. 
+
+\subsection{Exactly what user wants strategy}
+
+The idea behind this algorithm is similar to our DL algorithm presented before; it originated from it. The idea is to give one-to-one matching from the regions regarding features and qualities. 
+
+Here is an example: Let us say that we have a region district called \texttt{Munich}, which is represented by 5 POIs, and let us say that we have also three feature types in our nominal set: \{ \texttt{Nature}, \texttt{Architecture}, \texttt{Beach} \}. Then, we can have the following in our database.  
+
+\begin{table*}[H]
+\caption{Example of POIs in Munich (not actual data)}\label{tab:pois-munich}
+	\centering
+	\begin{tabular}{l l l l}
+	   \toprule
+		POI & Nature & Architecture & Beach \\
+        \midrule
+		English Garden & Good & null & null \\ 
+		Olympiapark & Average & null & null \\ 
+		Isarstrand & null  & null & Average \\ 
+		Marienplatz & null  & Good & null \\ 
+		BMW Welt & null  & Average & null \\ 
+		\bottomrule
+	\end{tabular}
+\end{table*}
+
+The one-to-one algorithm will work by fetching the number of user preferences that the user has. So, if the user has the following preferences:
+
+\begin{figure}[H]
+  \centering
+  \begin{lstlisting}[style=jsonstyle]
+  {
+  	"Beach": "Average",
+  	"Architecture": "Good",
+  	"Nature": "Good"
+  }
+  \end{lstlisting}
+  \caption{Example of user preferences}
+  \label{fig:user-pref}
+\end{figure}
+
+Then the amount of preferences is \texttt{four}. If the same number of features in the region contain the same qualities, we will have a full match, and this region will be selected as a potential recommendation candidate. 
+
+Formally, we define:
+\begin{itemize}
+	\item $U$ - set of users 
+	\item $P_u$ - set of user preferences (always one)
+	\item $Q_p$ - set of quality dimensions for the user preference $P_u$ 
+	\item $R$ - set of regions 
+	\item $Q_r$ - set of quality dimensions on the region, where $r in R$   
+	\item $\mathcal{R}$ - set of recommended regions
+\end{itemize}
+
+Thus for the user $u \in U$ we will recommend a region $r$:
+\begin{equation}
+    \begin{aligned}
+&r \in \mathcal{R} \iff \left|\bigcup_{p \in P_u} Q_p\right| = \left|Q_r \cap \bigcup_{p \in P_u} Q_p \right|          
+    \end{aligned}
+\end{equation}
+
+Let us implement each component of formal equation step by step in SPARQL. First, we begin with LHS equation 
+\begin{equation}
+    \begin{aligned}
+\left|\bigcup_{p \in P_u}\right|
+    \end{aligned}
+\end{equation}
+
+This expression denotes the number of distinct quality dimensions associated with user preferences. Here, we are not concerned yet with their actual values, only their total number. This could be expressed using the following SPARQL query:
+
+\begin{figure}[H]
+  \centering
+  \begin{lstlisting}[language=SPARQL]
+ SELECT ?user (COUNT(DISTINCT ?hasFQuality) AS ?userPreferenceCount)
+    WHERE {
+      ?preference a <http://destirec.com/ontology/UserWithPreference> ;
+        dc:creator ?user ;
+        ?hasFQuality ?quality .
+        ?hasFQuality rdfs:subPropertyOf :hasQuality .
+        ?hasFQuality :forFeature ?feature . 
+        ?feature ^:hasFeature ?preference .
+        ?feature :isActive ?isActive
+        FILTER(xsd:boolean(?isActive) = true)
+    }
+    GROUP BY ?user
+  \end{lstlisting}
+  \caption{Select number of feature qualities that the user has}
+  \label{fig:user-simple-recommedation}
+\end{figure}
+
+Two important aspects concerning this query. First, we apply a technique called \texttt{inverse link verification}. This ensures that \texttt{:hasFQuality} is explicitly associated with \texttt{:UserPreference}. Otherwise, the query will unintentionally select \texttt{:Feature} individuals connected with the \texttt{:Region} class. This is unwanted behavior, and we want to get rid of it.  
+
+Why mention \texttt{:Feature} entities when we are calculating several \texttt{:hasFQuality} (relations of the type \texttt{:hasQuality})? The second aspect is that we want to ensure the activation status of the feature itself. This mechanism acts similarly to \emph{Bernoulli weighting parameter}. This allows the exclusion of inactive or irrelevant features from the recommendation logic. Without this filtering step, regions that match unwanted or unspecified qualities will be affected. 
+
+
+Next up we have RHS expression that denotes number of matched preferences between user and a region:
+
+\begin{figure}[H]
+  \centering
+  \begin{lstlisting}[language=SPARQL]
+SELECT ?user ?region (COUNT(DISTINCT ?quality) AS ?regionMatchCount) 
+    WHERE {
+      ?preference a <http://destirec.com/ontology/UserWithPreference> ;
+                  <http://purl.org/dc/elements/1.1/creator> ?user ;
+                  ?hasFQuality ?quality .
+      ?hasFQuality rdfs:subPropertyOf <http://destirec.com/ontology/hasQuality> .
+	  
+      ?region a <http://destirec.com/ontology/Region> ;
+            ?hasFQuality ?quality .
+      FILTER(?hasFQuality != :hasQuality)
+    }
+    GROUP BY ?user ?region
+  \end{lstlisting}
+  \caption{Select number of matching features between user and region}
+  \label{fig:ur-simple-recommedation}
+\end{figure}
+
+Here, we check that the same \texttt{:hasFQuality} with the same \texttt{:quality} object are met in both \texttt{:UserPreference} and \texttt{:Region} entities. Two important rules defined by DL from the previous chapter play a significant role here.
+
+\begin{enumerate}
+	\item $has\{F\}Quality \sqsubseteq hasQuality$ that allows us to have a polymorphic property relations query
+	\item $sfWithin \ \circ  has{F}Quality  \sqsubseteq has{F}Quality $ allows us to propagate features. Even though, in reality POIs have \texttt{hasQuality} relations, the propagation allows us to decide on any region in the hierarchy     
+\end{enumerate}
+
+
+Lastly, it is important to define the qualities as \texttt{Distict} in the query because we can have multiple features of the same kind in the region. However, it is enough to have one quality match to be selected. 
+
+
+To come up with the final query, we have to think of a way to get an intersection of these results. In SPARQL, joining results happen automatically; however, we want to pre-calculate those queries before comparing them. This is a composite query, and like SQL, which has \texttt{WITHIN} method, we can do it in SPARQL using subqueries. Thus, we get the following query that is ready to run:
+  
+
+\begin{figure}[H]
+  \centering
+  \begin{lstlisting}[language=SPARQL]
+CONSTRUCT { ?region a :SimpleRecommendation .
+?region :recommendedFor ?user . }
+WHERE {
+  # Define the user of interest
+  VALUES ?user { <http://destirec.com/resource/user/74e3d68d-5221-41df-9dab-5dfe680d4c42> }
+
+  # Get number of preferences the user has
+  {
+    SELECT ?user (COUNT(DISTINCT ?hasFQuality) AS ?userPreferenceCount)
+    WHERE {
+      ...
+    }
+    GROUP BY ?user
+  }
+
+  # Get number of matching preferences for each region
+  {
+    SELECT ?user ?region (COUNT(DISTINCT ?quality) AS ?regionMatchCount) 
+    WHERE {
+      ...
+    }
+    GROUP BY ?user ?region
+  }
+
+  # Only recommend region if number of matching qualities = user's total preferences
+  FILTER (?userPreferenceCount = ?regionMatchCount)
+}
+ORDER BY RAND()
+LIMIT 10
+  \end{lstlisting}
+  \caption{Simple Recommendation Query}
+  \label{fig:simple-recommedation}
+\end{figure}
+
+We are using \texttt{CONSTRUCT} to create a triplestore output that can be interpreted for graph visualization. Additionally, we have a \texttt{FILTER} expression, which selects only regions with all the qualities the user has. Lastly, we slightly randomize the output by adding \texttt{ORDER BY RAND()}. 
+
+
+\subsubsection{Experimentation}
+Let us say that this is the user preferences that are currently available in the system. 
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[height=0.2\textheight, width=\linewidth, keepaspectratio]{figures/recommendations/user-preference-state.png}
+  \caption{State of the user preferences}
+  \label{fig:state-user-preference}
+\end{figure}
+
+\texttt{:SimpleRecommendation} is exposed via the spring controller as a REST API endpoint. The endpoint is accessible via the get request: \emph{hostname/api/recommendation/simple}. It requires only one \texttt{headers} parameter called: \texttt{X-Anonymous-Token}, representing the actual user id. For now, the system only contains anonymous users. Here are some examples of the output. 
+
+
+\begin{figure}[H]
+  \centering
+  \subfloat[Example of the JSON table visualization for simple recommendation\label{fig:simple-rec-2}]{%
+    \includegraphics[width=0.45\linewidth]{figures/recommendations/simple-rec-1-json.png}%
+  }\hfill
+  \subfloat[Example of the JSON response output for simple recommendation\label{fig:rec-simple-1}]{%
+     \includegraphics[width=0.45\linewidth]{figures/recommendations/simple-rec-1-visual.png}%
+  }
+\end{figure}
+
+The final output from the endpoint contains additional information about the recommendations, specifically:
+\begin{enumerate}
+	\item Priority - in simple recommendation case, is responsible just for the enumeration
+	\item Region - region itself 
+	\item Type - since simple recommendation does not provide region-level filtering, we also show it in the output
+	\item Parent - where the specific region is located
+	\item Features - what features have been matched with the preferences? Since the user has features
+	\item Recommended POIs - randomly taken (10 elements) POIs which resulted in the region being selected as a recommendation 
+\end{enumerate}  
+
+Thus, this output provides not only recommendations but also information about the region as well as fields of recommended POIs, which can act as explanations for why the region was chosen and what to do or where to go once the user decides. 
+
+
+\subsubsection{Summary}
+
+The \texttt{Simple Recommendation Algorithm} serves as the baseline for the current system setup. It leverages a semantic web foundation with explanatory output and generally acceptable recommendations. It uses a straightforward setup and generally requires no training or preconditions. Including the matched preferences and POIs is also possible due to rich SPARQL query possibilities, enhancing the output's transparency. Nevertheless, there are still disadvantages to this approach: 
+
+\begin{enumerate}
+	\item \textbf{Overly strict heuristics} - algorithm assumes that the region is valid if it has the exact requirements in the preferences. However, this is counterintuitive from the user's point of view. When the user selects that he would like the region to have \texttt{AverageArchitecture}, it does not mean immediately that the user would not like to see the most beautiful architectural building. It just means there is a certain quality of things the user wishes to see in the regions. This means that the quality might be better or worse, but it should be somewhere around that region.
+	\item \textbf{Limited query flexibility} - while output randomization introduces variance to the output, it does not account for specific user needs. Query lacks mechanisms to adapt to specific user needs. It does not support adjustable thresholds, weighted matching, or user-defined input parameters to smooth or prioritize outputs, limiting its ability to tailor recommendations dynamically. 
+\end{enumerate}
+
+
+\subsection{Better or exactly as user wants strategy}\label{subsec:greater-than-math}
+
+The frontend application uses the following algorithm to make its recommendation suggestions. This is an improved version of the first algorithm, and it tries to fix all the drawbacks of that version. Firstly, the assumption of the features is different - we assume that the user is the most interested in the regions with features of the same quality or better than the one requested. This also means that now we cannot simply pattern match qualities to be the "same," meaning having the same unique IRI ( \texttt{:Good} quality, e.g., is a unique individual in the system, proven by the OWL rules which we set before). Another distinction with the latter algorithm is that it expects the user to know what it wants in a certain way (which part of the world it wants to travel to, for example). Let us look closer at the first version's formal definition: 
+
+\begin{itemize}
+	\item $U$ - set of users 
+	\item $P_u \in P$ - set of user preferences for a specific user $u \in U$
+	\item $R$ - set of regions
+	\item Each preference $p \in P_u$ is a triple $p = (f_p, q_p, a_p)$ where: (i) $f_p$ specifies feature of interest (like e.g. "Nature"), (ii) $q_p \in [0, 100]$ is user-assigned quality score for feature $f_q$, (iii) $a_p \in [0, 1]$ - represents feature activation (if zero do not consider)  
+	\item Each region is also represented by the tuple $r = (f_r, q_r)$ where (i) $f_p$ specifies a feature that the region has  (like, e.g., "Nature") and $q_r \in [0, 100]$ is the actual heuristic score of the feature $f_r$.
+	\item $mathcal{R}$ - set of recommended regions 
+	\item $mathcal{POI}$ - set of recommended POIs in that region
+\end{itemize}
+
+Thus, the current version of the algorithm would require that every type of region feature is greater than its preferred counterpart. We write it the following way:
+
+First, we need to define the set of unique activated user preferences:
+\begin{equation}
+    \begin{aligned}
+&P_u^{+} = \{ (f, q, a) \in P_u \mid a = 1 \}        
+    \end{aligned}
+\end{equation}
+
+Next lets define the regions filtering:
+\begin{equation}
+    \begin{aligned}
+&R^{+} = \{  (f_r, q_,r) \in R  \mid \exists (f_p, q_p, a_p) \in  P_u^{+} \text{ such that } f_r \geq f_p + \mu \}    
+    \end{aligned}
+\end{equation}
+where $\mu$ is the \textbf{tolerance score} that we can apply to soften the requirement for the region to be accepted as having "passing" quality. For example, if $\mu = -10$ and target score from user preference $f_p = 50$, it means that in acceptable region needs at least score $f_r = 40$ to pass filtering 
+
+Once we have both sets filtered, we can define the last filter that will happen once both sets are compared:
+$$
+\mathcal{R} = \{ (f_r, q_,r) \mid  \frac{\left| R^{+}  \right| }{\left| P_u^{+}  \right| }  \geq \theta \}
+$$
+where $\theta$ is another hyper-parameter, which defines the \textbf{lower bound for the matching ratio} between actual number of matched features and required amount from use preferences. This parameter can lower the expectation of quality from the regions, by still providing good enough results.
+
+Additionally we have another outcome from this query that is called \textbf{delta score} $\delta$. Here its definition.
+
+$$
+\delta = \frac{\sum_{ f_r, f_p \in \mathcal{R}, i = 0}^{N}(f_r - f_p) \times w_i }{ N } 
+$$
+
+where $w \in W$ is a weighting vector that is calculating as \textbf{feature importance quantifier}. $w$ is defined using a special weight function: 
+$$
+w_p(f_p) = 
+\begin{cases}
+1000 & \text{if } f_p \geq 90 \\
+500  & \text{if } 80 < f_p < 90 \\
+250  & \text{if } 70 < f_p \leq 80 \\
+125  & \text{if } 60 < f_p \leq 70 \\
+75   & \text{if } 50 < f_p \leq 60 \\
+75   & \text{if } 40 < f_p \leq 50 \\
+15   & \text{if } 30 < f_p \leq 40 \\
+7    & \text{if } 20 < f_p \leq 30 \\
+3    & \text{if } 10 < f_p \leq 20 \\
+1    & \text{if } 0 < f_p \leq 10 \\
+1    & \text{otherwise}
+\end{cases}
+$$
+
+We use step functions here as the most straightforward approach to approximate the human preference scale depending on the score. By having a higher score on the feature, the user explicitly cares more about this requirement being satisfied. Since we have softening parameters that allow us to "cheat" and give sub-optimal solutions, we should quantify which ones are more important than others. Using preference weight together with a linear difference, we provide some approximation of the importance of the current region (the higher this score, the better it matches the actual user requirement)
+
+
+\subsection{SPARQL implementation}
+
+The SPARQL implementation adheres closely to the formalism outlined earlier. This particular version of the query is initially more complex to comprehend, as it utilizes two features of SPARQL, primarily \texttt{inverse link verification}. In this instance, it is applied within both \texttt{SELECT} subqueries to ensure that both feature qualities and region qualities originate from the appropriate sources. The second aspect shares similarities with the first query, as we again leverage the polymorphic nature of $hasFQuality$ relations. Additionally, this query incorporates a greater number of input parameters, which help define the scope and range of the recommended regions. Whereas previously both the domain and range were represented by $R$, the general class of regions, now they are as follows:
+
+\begin{itemize}
+	\item $r^{s}$ - in query \texttt{fromParent}, parent of the region that we are selecting. Let us say that \texttt{fromParent} is now \texttt{: Europe}. Then $\forall_r \in \mathcal{R} r.parents \cap r^{s} \neq \emptyset $ 
+	\item $R^{s}$ - another parameter that points to the set in which the region's parent should be. Let us say that we selected \texttt{fromRegionType} to be \texttt{:Continent} and \texttt{fromParent} is the same as before. Now we know that $\forall_r \in \mathcal{R} r.parents \cap r^{s} \neq \emptyset | r^{s} \in R^{s} $. It provides an additional sanity check for the query
+	\item $R^{t}$ - target set which user would like to get recommendation to. If the \texttt{toRegionType} is a \texttt{:District}, then the query will return district recommendations inside $r^{s} \in R^{s}$. Thus our result set is another intersection: $\mathcal{R}^{+} = \mathcal{R} \cap R^{t}$ 
+\end{itemize}
+
+
+Thus the query for selecting region matches becomes: 
+
+\begin{center}
+  \begin{lstlisting}[language=SPARQL, breaklines=true, breakatwhitespace=true, basicstyle=\ttfamily\scriptsize, columns=fixed, breakindent=10pt, breakautoindent=true]
+SELECT ?user ?region (SUM(?preferenceWeight) AS ?totalPreferenceWeight)
+WHERE {
+  # Inject user into the query
+  VALUES ?user { %user_id% }
+  # Inject parent region type
+  VALUES ?fromRegionType { %from_type% }
+  # Region type to travel to
+  VALUES ?toRegionType { %to_type% }
+  # Region which is parent of target recommendations
+  VALUES ?fromParent { %parent_region_id% }
+  
+  # Define target region
+  ?region a :Region .
+  ?region :level ?toRegionType .
+
+  # Define region requirements
+  ?region :sfTransitiveWithin ?fromParent .
+  ?fromParent :level ?fromRegionType .
+  
+  # hasFQuality
+  ?region ?hasFQuality ?qualityRegion .
+  ?hasFQuality rdfs:subPropertyOf :hasQuality .
+  ?hasFQuality :forFeature ?featureRegion .
+
+  # Fetch score and other properties from ?featureRegion
+  ?featureRegion :hasScore ?scoreRegion .
+  ?featureRegion ^:hasFeature ?someRegion .
+  ?featureRegion :hasRegionFeature ?featureName .
+  ?featureRegion :isActive ?isActive .
+  
+  # Make sure children of the query have feature score
+  ?someRegion :sfTransitiveWithin ?region .
+  
+  # User preference
+  ?preference a :UserWithPreference .
+  ?preference dc:creator ?user .
+  ?preference ?hasFQuality ?qualityPreference .
+  ?hasFQuality :forFeature ?featurePreference .
+  ?featurePreference :hasScore ?scorePreference .
+  
+  # Inverse link verification
+  ?featurePreference ^:hasFeature ?preference .
+  
+  # Same feature as region
+  ?featurePreference :hasRegionFeature ?featureName .
+  
+  # Filter active features
+  FILTER ( ?isActive = true )
+  
+  # Calculate score difference
+  BIND ( (?scoreRegion - ?scorePreference) * ?preferenceWeight AS ?deltaScore )
+  
+  # Filter regions with scores exceeding preference + tolerance
+  FILTER ( ?scoreRegion > (?scorePreference + ?tolerance) )
+}
+GROUP BY ?user ?region
+  \end{lstlisting}
+  \label{fig:greater-than}
+\end{center}
+
+
+User matching, at the same time, remains the same as in the first algorithm. Notice how we close the feature properties for the user and the region in the query so that additional wrong features are not taken. Another significant difference, besides inputs, is the way user-region panning is done. We replace combination of \texttt{:quality} and \texttt{:hasFQuality} with \texttt{:featureName} and \texttt{:hasFQuality}. The reasoning is simple; in the previous algorithm, we could use the semantics of the \texttt{: Quality} class for comparison. In this version, we use arithmetic operations for filtering with thresholds; we need to get an actual \texttt{:hasScore} object. Thus, logically, since \texttt{:hasFQuality} is pointing to the actual feature it serves, we use this information because we are doing feature-wise operations in the first place. 
+
+Full query will look the following (simplified subqueries):
+
+\begin{figure}[H]
+  \centering
+  \begin{lstlisting}[language=SPARQL]
+CONSTRUCT { ?region a :BiggerThanRecommendation> .
+?region :recommendedFor ?user .
+?region :confidenceLevel ?matchRatio .
+?region :explanation ?explanation .
+?region :children ?regions
+?explanation a Explanation .
+?explanation :explainsFeature ?scoreRegion .
+?explanation :exceedsByScore ?avgDeltaScore . }
+WHERE {
+  # Get number of preferences the user has
+  {
+    SELECT ...
+    WHERE {
+      ...
+    }
+    GROUP BY ?user
+  }
+  \end{lstlisting}
+  \caption{Greater Than Recommendation Query (part 1)}
+  \label{fig:greater-than-recommedation-1}
+\end{figure}
+
+
+\begin{figure}[H]
+  \centering
+  \begin{lstlisting}[language=SPARQL]
+
+  # Get number of matching preferences for each region
+  {
+    SELECT ... 
+    WHERE {
+      ...
+    }
+    GROUP BY ?user ?region
+  }
+}
+FILTER ( ?matchRatio > ?minMatchRatio ) } }
+ORDER BY DESC( ?avgDeltaScore ) DESC( ?matchRatio )
+LIMIT 10
+  \end{lstlisting}
+  \caption{Greater Than Recommendation Query (part 2)}
+  \label{fig:greater-than-recommedation-2}
+\end{figure}
+
+
+
+This version of \texttt{:GreaterThan} algorithm provides much more information in its \texttt{:explanation} part, which is optional to query depending on the input parameters (most of which we have already discussed). 
+
+
+
+\section{Possible extensions of the baseline algorithms}\label{section:possible-extensions}
+
+So far, the algorithms described here provide a solid baseline for further qualification. Since they represent more rule-based semantic patterns than machine learning universal functions, which can adapt to changes in the requirements. The flexibility of the system, as it was written in the introduction, is an important part of the recommendation platform. The current baseline provides some flexibility but no variance and progression. 
+
+
+Another critique of the current implementation is its oversimplified model of reality. The initial hypothesis states that every region is just a concatenation of the initial POIs. Since we provide the propagation, it becomes correct for every region in the hierarchy. This could be represented as the following union set: 
+
+\begin{align}
+	r = \bigcup_{p \in P_r}F_p 	\label{eq:simple-union-model}\\
+\end{align}
+
+However, while giving a good approximation of reality, this additive set does not always represent it. A more representative model would include regions' contributions via popularity, safety level, and budget constraints. A conceptual model of such a system might look like this:
+
+\begin{align}
+r = \bigcup_{p \in P_r}F_p \cup b \label{eq:extended-union-model}
+\end{align}
+
+ The biggest challenge for this data was its availability. Federated SPARQL simplified lots of API communication, and the semantics web provides an immersive advantage in terms of its data quality and traceability. The same can not be said about other sources. 
+ 
+ 
+ Another challenge is to incorporate accurately such data into the current model. Should the budget for the region somehow influence its districts? How can we estimate unknown "white labels" on the map? 
+ 
+  
+
+\subsection{Multi-attribute theory}
+
+To enhance adaptability and personalization, we propose an extension of the filtering-scoring pipeline by integrating Multi-Attribute Utility Theory (MAUT) \cite{maut}. This extension systematically incorporates heterogeneous user preferences by assigning utility functions to each attribute (feature) and weighting their importance in a composite score.
+
+The current \textbf{GreaterThan} model is limited in terms of scoring; it is done using delta average (if bigger, then the score is higher), which does not fully leverage the aggregation logic built by the POIs. To improve upon this, we introduce a backend scoring model that is a variation of the MAUT formula:  
+
+\begin{equation}
+    \begin{aligned}
+        &score(r) = \sum_{f \in \mathcal{F}}U_f(r) * w_f
+    \end{aligned}
+\end{equation}
+
+where: 
+\begin{itemize}
+	\item $\mathcal{F}$ - set of all features 
+	\item $w_f \in [0, 1]$ - an user assigned weight for the feature $f$
+	\item $U_f(r)$ - utility score for the region $r$ with respect to feature $f$ with domain specific aggregate functions 
+\end{itemize}
+
+Since \texttt{GreaterThan} component already filters out regions that do not have the features we need, we do not need to provide another filter over the features we add to our final score. 
+
+
+The next stage is to define each feature and its appropriate utility function. We can generalize that the function is defined as:
+
+\begin{equation}
+\begin{aligned}
+    &U_f(r) = g_f({score(p) | p \in POI(r,f)})
+\end{aligned}    
+\end{equation}
+
+
+Aggregate functions in the code are defined as the following: 
+
+\begin{table}[h]
+\centering
+\begin{tabular}{ll}
+\textbf{Feature} & \textbf{Aggregation Function} \\
+\hline
+Nature & Mean \\
+Safety & Min \\
+Architecture & Top-K (k=10) \\
+Hiking & Count \\
+Wintersports & Max \\
+Watersports & Max \\
+Beach & Top-K (k=5) \\
+Culture & Mean \\
+Culinary & Logarithmic Utility \\
+Entertainment & Top-K (k=10) \\
+Shopping & Count \\
+\end{tabular}
+\caption{Mapping of features to utility aggregation functions}
+\end{table}
+
+A specific pattern emerges for each function. We have a simple mean function for frequent and equally spread features like \texttt{Nature}, while for the \texttt{Entertainment}, the top-K strategy is selected to promote regions with good top-tier experience. By highlighting top-tier offerings, the model ensures that regions with standout attractions are appropriately rewarded in the final scoring.
+
+
+\subsection{Spreading Activation for creating user profiles}
+This paper inspired another significant improvement for the current model \cite{sam}, which talks about spreading the influence of one particular region to its children. The idea is that KG becomes alive, where small changes are tracked constantly, which can cause changes in the recommendations output. Following this logic, the extension proposal leverages hierarchical modeling by introducing SA to the scoring of DestiRec using region relations as a path to influence.
+
+Thus, the first step is to add a user influence to the database. A region $r$ gets a signal from user $u$ (history event or recommendation feedback). A user influence entity is created in this case with two parameters: 
+
+$$
+i_{u,r}^{1} = (s_u, c \equiv \mathcal{C}(s_u)) 
+$$
+where:
+\begin{enumerate}
+	\item $s_u$ is the current score from signal $s$, typically $s_u \in [1, 5]$
+	\item $c$ is confidence metric $c \in [0, 1]$ 
+	\item $\mathcal{C}$ is the function that creates confidence based on the user's input (different for each user signal)
+\end{enumerate}
+
+An example of $\mathcal{C}$ can be the following function that is used in the user history signals:
+\begin{align}
+d_c &= \frac{1}{1 + e^{0.2 \cdot (x - 7)}} \\
+a_r &= \frac{1}{N} \sum_{p \in r \times \text{POI}} \text{score}_p \\
+m_c &= \frac{1}{1 + 1.0 \cdot (s_u - a_r)^2} \\
+c^{(1)} &= \frac{d_c + a_c}{2}
+\end{align}
+where: 
+\begin{enumerate}
+	\item $d_c$ - duration measure of the trip, if trip is bigger the confidence in score of the user grows 
+	\item $a_c$ - distance from the mean of regions score, we use mean over all features since the information which specific feature user liked might not be there 
+\end{enumerate}
+
+Upon getting new signals for the same $R \times U$ we update our scores and confidences using convex functions:
+\begin{align}
+	s_u^{i} = min(5, \beta \cdot s_u + ( 1 - \beta) \cdot s_u^{i-1})\\
+	c_u^{i} = \beta \cdot \mathcal{C(s_u)}  + (1 - \beta) \cdot c_u^{i-1})\\
+\end{align}
+
+Here we have: 
+\begin{enumerate}
+	\item $s_u^{i}$ score of user signal $u$ onto region $r$ in the step $i$
+	\item $c_u^{i}$ confidence of user signal $u$ onto region $r$ in the step $i$
+	\item $beta$ hyperparameter which indicates how much the new versions of the scores and confidence levels overwrite the old ones. Typically set to \texttt{0.8}  
+\end{enumerate}
+
+To have modifiability of each $s_u^{i}$, we have to save the whole list of scores. The same applies to confidence. We have all the data since. Otherwise, there would be no way to restore the correct latest scores and confidences after any of the chain values are changed (what if the user wrote a wrong history entity and would like now to use a destructive API call).   
+
+
+
+After the influence $i_{u,r}$ is created or updated, we identify three possible propagation paths in the region's hierarchy:
+\begin{enumerate}
+	\item \textbf{Top-down propagation}. A region $r$ gets a signal from user $u$. A user influence entity $i_{u, r}$ is generated, and its scores are updated. The underlying hypothesis is the following: (e.g., \texttt{Japan}), they are likely to enjoy its subregions as well (e.g., \texttt{Kyoto}, \texttt{Osaka})
+	\item \textbf{Bottom-up}. A more localized region $r$ receives user feedback (e.g., the user enjoyed \texttt{Tokyo} with a score of 4/5), which may indicate potential interest in its parent regions (e.g., \texttt{Japan}, or even \texttt{East Asia}). This propagation is generally weaker and might require additional attenuation.
+	\item  \textbf{Neighbourhood propagation}. Here influence on the region is propagated over the graph to its associated neighbourhood. While not hierarchical, these relationships can be inferred using similarity metrics. Algorithms such as cosine similarity, Jaccard index, or node embeddings can serve as neighborhood approximators and act as tunable hyperparameters. 
+\end{enumerate}   
+
+The propagation of the influence score and confidence depends on the structural relationship of the destination region $r'$ to the source region $r$. In the case of hierarchical propagation (top-down or bottom-up), we apply exponential decay based on level distance:
+
+\begin{equation}
+i_{u, r'}^{(i)} = i_{u, r} \cdot (1 - \lambda)^{|\ell(r') - \ell(r)| + 1}
+\end{equation}
+
+Where:
+\begin{itemize}
+\item $i_{u, r'}^{(i)}$ is the propagated influence (score and confidence) to region $r'$ at step $i$
+\item $i_{u, r}$ is the original influence from user $u$ on region $r$
+\item $\ell(r)$ is the hierarchical level of region $r$ (e.g., country = 1, city = 3, etc.)
+\item $\lambda \in [0, 1]$ is the decay rate hyper-parameter
+\end{itemize}
+
+This formulation ensures: 
+\begin{enumerate}
+	\item Minimal decay when the level difference is small 
+	\item Stronger decay as hierarchical distance increases
+	\item Hyper-parameter lambda can be used to differentiate between \texttt{top-down} and \texttt{bottom-up} propagations 
+\end{enumerate}
+
+Neighbourhood propagation is again different due to its nature:
+\begin{equation}
+	i_{u, r'}^{(i)} = \gamma \cdot i_{u, r} \cdot \text{sim}(r, r')
+\end{equation}
+
+where:
+\begin{itemize}
+	\item $\gamma$ is an influence factor, how much region $r$ should affect its neighbours
+	\item $\text{sim}$ is the similarity value between $r$ and potential neighbour $r'$
+\end{itemize}
+
+This is essentially what was called \texttt{Spreading Activation}. In the original paper, the authors propagated user scores for specific characteristics and features in our model that, depending on the ontological tree of the $POI$s, were assigned to them propagated user scores. The authors use slightly different update functions and provide a different user profile quantification, but the essential idea of using the database graph as a reactive system is there. In our case, these scores are used as additional quantifiers inside the region scoring system and act as missing information from the simple set definition of the region (Equation~\ref{eq:simple-union-model}) and align with the more comprehensive formulation (Equation~\ref{eq:extended-union-model}).
+
+To incorporate the propagated influence into the scoring function for a region $r$, we extend the existing score definition:
+
+\begin{equation}
+	\text{score}(r) = \sum_{f \in \mathcal{F}} U_f(r) \cdot w_f + s_u^{(i)} \cdot c_u^{(i)} + \frac{1}{N_{r'}} \sum_{r' \in \mathcal{R}_{\text{prop}}(r)} s_{u, r'}^{(i)} \cdot c_{u, r'}^{(i)}
+\end{equation}
+
+Where:
+\begin{itemize}
+	\item $U_f(r)$ is the utility score of region $r$ for feature $f$
+	\item $w_f$ is the weight of feature $f$
+	\item $s_{u, r}^{(i)} \cdot c_{u, r}^{(i)}$ is the direct user signal with confidence
+	\item $\mathcal{R}_{\text{prop}}(r)$ is the set of related regions with propagated influence
+	\item $N_{r'}$ is the number of such related regions
+\end{itemize}
+
+
+Thus, this definition combines as a combination
+\begin{enumerate}
+	\item \textbf{Attribute dependent scoring}: Based on static region attributes and our attribute function definitions
+	\item \textbf{Direct user influence}: Explicit feedback signals on the region.
+	\item \textbf{Propagated user influence}: Derived from graph-based spreading over the hierarchy or similarity graph.
+\end{enumerate}
+
+The final score could be normalized by the number of components. 
+ 
+
+
+   
+
+

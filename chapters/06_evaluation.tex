@@ -1,0 +1,812 @@
+\chapter{Experiments and evaluation}
+
+\section{Frontend setup}
+
+\begin{figure}[H]
+  \centering
+
+  \subfloat[Previous design - Multi-attribute DestiRec\label{fig:eval-old-design}]{
+    \includegraphics[width=0.8\linewidth]{figures/evaluation/old-design.jpg}
+  }
+  \vspace{1em} % optional vertical spacing
+
+  \subfloat[Current design - Hierarchical DestiRec\label{fig:eval-new-design}]{
+     \includegraphics[width=0.8\linewidth]{figures/evaluation/new-design.jpg}
+  }
+  \caption{Old and new design side by side}
+  \label{fig:frontend-redesign}
+\end{figure}
+
+To effectively test and implement the algorithms from the previous chapter, we have to redesign the frontend of the application. The new design is shown in Fig. \ref{fig:frontend-redesign}. The refactoring had two purposes:
+
+\begin{enumerate}
+	\item Adapt the system's input parameters to what the recommendation algorithm would expect on the backend.
+	\item Provide better explanations for why the region was given via POIs.
+\end{enumerate}
+
+In the following each component of the frontend will be discussed, explaining the reasons behind the changes and how the users responded to these changes. The changes concerns three main parts of the frontend:
+
+\begin{enumerate}
+	\item \textbf{Left Sidebar Change} - the left sidebar was completely refactored to accommodate the new input that \texttt{BiggerThan} expects. It also introduced new feature selection logic, which aligns itself with the algorithm execution as well as introduction of the hierarchical region recommendation.
+	\item \textbf{Map Change} - the map now uses a more realistic \texttt{TileLayer} from free Mapbox API replacing the simplified \texttt{FeatureCollection} approach. This change reflects the new architecture of the application. The old \texttt{FeatureCollection} is just a JSON dump which provides only limited sub-regions map particles. Since the application is intended to show recommendations on different levels, this approach is no longer sufficient.
+	\item \textbf{Right Sidebar Change} - the right sidebar have been also redesigned, since new algorithm provides different kind of output. Now it focuses on making recommendations choices more intuitive and self-explanatory.   
+\end{enumerate}
+
+Each of these components were evaluated by the end users through a user study comparison with the previous version. Although users might not fully grasp the technical motivation behind these changes, their feedback could bring a valuable insight for the future improvements. 
+
+
+In the following sections, we will take a deeper look at each component, examining its design shift from the previous version and the corresponding user feedback (subjective evaluation). Then we will present the overall statistics and results from user case study evaluation. 
+
+After that we will adopt holistic view of the application performance by analysing several test cases. Since the algorithm is deterministic, we have to rely on this kind of test cases to approximate its overall precision.
+
+The last part of the evaluation is fully quantitive (objective). It contains LLM based evaluation of explainability, alongside with other metrics that help understanding system effectiveness and its potential.  
+
+\subsection{Left Sidebar Attributes Reduction}\label{subsec:attributes-reduction}
+
+The central idea of both version of the application for the left sidebar is to have it as the source of input user information (like preferences, target region, etc.). DestiRec is essentially a content-filtering application as it was before just now we have refined the scope compared to the previous iteration of the software. 
+
+A major theme of this topic work concerns the information modelling and recommendation algorithms done on the backend. The POIs are the key part of the application that underpin the logic of all recommendation algorithms implemented for the current version. They act as essential source of truth and the reason why certain regions might be more appealing than others. Thanks to the extensive data available on Wikidata, POIs can be conveniently transferred into DestiRec using Semantic Web technologies.
+
+However, other quantifiers that persisted in the previous version do not have the same representation in the World Wide Web. Let us take as an example of the months scores. Even though they are modelled in the same way inside the RDF system, by being descendants of the \texttt{:Attribute} class in the ontology, they have completely different semantic meaning from POI classes. Moreover, their specification requires a specific definition on what makes a region's month good or bad. Possible heuristics could include the presence of events or the qualitative seasonal aspects of the region. Some might agree that the popularity itself of the month might affect its score, which will lead to confounding problem that might even weaken recommendations.
+
+
+If we attempt to remove all undesirable dependencies which cause confounding variables and formalise the concept within our ontology, we can conclude the following definition:
+\begin{equation}
+	\begin{aligned}
+		&Event \equiv POI \sqcap \exists start.Date \sqcap end.Date \sqcap position.Integer\\ 
+		&MonthAttribute \equiv Attribute \sqcap name.String \sqcap position.Integer\\
+		&Month \equiv \{Jan, Feb, Mar, Apr, May,  \ldots \}
+	\end{aligned}
+\end{equation}
+
+The overall propagation of the event features might bring us to the equivalent modelling what we currently have for the $hasQFeature$ relations. We will simply classify the event as belonging to the certain \texttt{Month} class (indirectly, as it was done with $hasQFeature$ we will have now $hasMEvent$).
+
+However, that is not the only problem of the months attributes and why they are so hard to integrate into the current system. The main problem lies in another assumption - that the month does not influence POIs. Introduction of the months scoring will immediately introduce this challenge. While answering this question might be done with relative rule based logic, or neglected, such evaluation falls out of the scope of this thesis work. 
+
+
+Additionally, including month-based preferences introduces a classical confounding problem. Fig. \ref{fig:confounding} illustrates how month scores might interfere with both popularity and budget scores, hiding true causal relationships between features.
+
+\begin{figure}[H]
+  \centering
+
+  \subfloat[Problem: Month is confounder for popularity score and budget score]{
+    \includegraphics[width=0.6\linewidth]{figures/evaluation/confounder.png}
+  }
+%  \vspace{1em} % optional vertical spacing
+
+  \subfloat[Solution: Treat month as a flag in preferences, not as a scoring factor]{
+     \includegraphics[width=0.6\linewidth]{figures/evaluation/directed-correlation.png}
+  }
+  \caption{Triangular correlation between MonthScore, BudgetScore and Popularity score and its solution}
+  \label{fig:confounding}
+\end{figure}
+
+In any case, since the baseline approach was delivered, these additional attributes, would naturally follow already defined workflow.
+
+\subsection{Left Sidebar Attributes} 
+
+
+\begin{figure}[H]
+  \centering
+  \subfloat[Old sidebar UI]{
+    \includegraphics[width=0.45\linewidth]{figures/evaluation/left-sidebar-old}
+  }
+  \hfill
+  \subfloat[New sidebar UI]{
+    \includegraphics[width=0.45\linewidth]{figures/evaluation/left-sidebar-new}
+  }
+  \caption{Comparison between old and new left sidebar UI}
+  \label{fig:left-sidebar}
+\end{figure}
+
+
+
+Beside removing budget, months and popularity scrollers, there are other notable changes that have happened to accommodate the new recommendation pipeline. 
+
+\begin{enumerate}
+	\item \textbf{Introduction of the scoped recommendation} - users can now select where and what exactly they want to be recommended. These are optional parameters, but they provide additional specificity for the recommendation to execute well and sparsely. 
+	\item \textbf{User preference selection logic} - instead of having default values, user preferences are disabled by default. This supports \texttt{GreaterThan} algorithms design, providing more fine-grained access for the specialised recommendations. Additionally a shift towards semantically rich labels was done, as the replacement of the old scrollbar. The reasoning here lies again in how well the preference you select, you actually understand. Labels accompanied with smiles to exaggerate emotion that user might expect from finding match to its need. 
+	\item \textbf{Recommendations are not happening instantly} - probably the most controversial change according to user study. Now users have to click to get new recommendations. This is partially caused by the fact that recommendation logic on the backend needs to make multiple steps for the user preference before creating recommendation. Optimizations like caching can return system back to being reactive. 
+\end{enumerate} 
+
+
+
+\subsection{Map View}
+
+\subsubsection{Technological backbone}
+
+A technologically more advanced solution was added to the interactive map as well. The main reason for the change, beside providing a more mature map experience via countries labels and geographical layout, is the hierarchical model of the backend. We cannot simply rely on the static JSON file which was prefetched for one time usage.
+
+ A comprehensive solution which provides map outline not only for countries, but also for the continents and districts was created on the backend. After initial regions fetch which was described in chapter 3 of this thesis, we match its respective maps from OpenStreetMaps \cite{osm} server endpoint, using OverpassAPI. This API provides specific way of communicating with the server by sending a special query in OverpassQL language. Here is an example of the query sent to receive countries map. 
+ 
+ 
+\begin{figure}[H]
+  \centering
+  \begin{tabular}{c}
+  \begin{lstlisting}[language=python]
+ [out:json][timeout:180];
+        (
+          relation["boundary"="administrative"]
+          ["admin_level"="2"]["ISO3166-1"~"^(%s)$"];
+          relation["boundary"="administrative"]
+          ["admin_level"="2"]["name"~"^(%s)$"];
+        );
+        out geom;       
+  \end{lstlisting}
+  \end{tabular}
+  \caption{Overpass QL query to receive geometry for country that has either matches by ISO or by name}\label{fig:overpass-example}
+\end{figure}
+
+Sometimes to reduce the overhead we can use wikidata cooked \texttt{.map} files which we fetch by simple HTTP request to their server. We do it to optimize the overhead which produce original overpass maps, which can weight up to 200MB per each district. Considering current number of districts in the database is close to 20K this easily becomes unmaintainable. A solution might be to use \texttt{osmtogeojson} library which simplifies complicated geometry, and shrinks their sizes to several hundred kilobytes. Such optimization is essential not only because the storing and sending huge maps is simply bad design, that nor scales nor provides smooth developer experience, but also because the frontend greatly suffers from storing such huge arrays of data. 
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.6\linewidth]{figures/evaluation/maps-server-screenshot}
+  \caption{Maps static server}
+  \label{fig:maps-static-server}
+\end{figure}
+
+
+A solution might be to just use another library that is compatible with Java environment, however, no other library has such small learning curve, where the whole library is just one big function ready to be used. That is why a rather unorthodox solution, was found - to run JavaScript script inside Java. This required shift to a different JDK that is capable of running JavaScript code, called GraalVM. With such setup the static server in the current application version serves over 3265 maps for all kinds of region types.
+
+
+\subsubsection{Frontend usage}
+
+\begin{figure}[H]
+  \centering
+  \subfloat[Default View]{
+    \includegraphics[width=0.45\linewidth]{figures/evaluation/default-map.jpg}
+  }
+  \hfill
+  \subfloat[Selected View]{
+    \includegraphics[width=0.45\linewidth]{figures/evaluation/selected-map.jpg}
+  }
+  
+%  \vspace{1em} % optional vertical spacing
+  \subfloat[Recommendations View]{
+    \includegraphics[width=0.45\linewidth]{figures/evaluation/colored-map.jpg}
+  }
+
+  \caption{Three map states: region selection, recommendations, and POI highlighting}
+  \label{fig:map-views}
+\end{figure}
+
+On the frontend we have two different layers on which the following maps are rendered. We differentiate two types of maps:
+\begin{enumerate}
+	\item Scope selection multi-polygon. This outline provides insight into which \texttt{:Continent}, \texttt{:Country} or \texttt{:ContinentRegion} was selected by the user as its desired scope of destination 
+	\item Recommendation multi-polygon. In the second case we have a collection of outlines for each recommendation target. Each target is coloured in according to its score (in the current implementation is calculated using non-normalized average delta which represents the deviation from the target score user provided). 
+\end{enumerate} 
+
+The resulting states could be viewed in the Fig. \ref{fig:map-views}. 
+
+
+\subsection{Right Side Panel}
+
+\begin{figure}[H]
+  \centering
+  \subfloat[Old recommendations UI]{
+    \includegraphics[width=0.35\linewidth]{figures/evaluation/old-r-sidebar-normal}
+  }
+  \hfill
+  \subfloat[New recommendations UI]{
+    \includegraphics[width=0.35\linewidth]{figures/evaluation/new-r-sidebar-normal}
+  }
+  \caption{Comparison between old and new right sidebar UI}
+  \label{fig:right-sidebar-normal}
+\end{figure}
+
+
+Recommendation panel was refactored to highlight one of the most valuable insights of the new recommendations approach, actual POI's that have propagated this region to be recommended. Structurally, it remains a collection of expandable bars. When collapsed, each bar presents the most essential information about a region:
+\begin{itemize}
+	\item Ranking position 
+	\item Region name
+	\item Region parent 
+	\item Features for which region matches user input
+	\item Feature match ratio 
+\end{itemize}
+
+When expanded, each bar reveals the POIs associated with the corresponding region. This interaction serves two main purposes:
+\begin{enumerate}
+	\item It provides transparent explanation to the user for why a region was recommended 
+	\item It draws attention to the region by presenting visual and information content (like images and hyperlinks) related to POIs that the region offers
+\end{enumerate}
+
+\begin{figure}[H]
+  \centering
+  \subfloat[Expanded recommendation view in previous UI]{
+    \includegraphics[width=0.35\linewidth]{figures/evaluation/old-r-sidebar-expanded.jpg}
+  }
+  \hfill
+  \subfloat[Expanded recommendation view in current UI]{
+    \includegraphics[width=0.35\linewidth]{figures/evaluation/new-r-sidebar-expanded.jpg}
+  }
+  \caption{Comparison between old and new right sidebar UI}
+  \label{fig:right-sidebar-expanded}
+\end{figure}
+
+
+If we will look at the previous version it is mostly a raw data about the region represented in a tabular nice visualization. However, the user cannot interpret this data in a meaningful way, so he will end up doing it somewhere else. 
+
+As we will see later in the users comparison testing this is the hottest feature introduced so far, which adds most value to the end user. It improves user engagement by making recommendations more interpretable and visually informative. 
+
+
+\section{Comparison Testing of DestiRec application}
+
+As one part of the evaluation a quick survey was created. The core idea of it was to find out effectiveness of the new DestiRec application user flow as well as indirectly to analyse how much better or worse the recommendations have become according to the users. The survey was split in 5 parts, each part representing a separate component of the application (same as in previous sections). To make the users unbiased both versions were marked as "under development", so that the users could not guess version that is favourable by the reporter. 
+\begin{table}[H]
+\centering
+\caption{General Statistics of User Study Participants}
+\begin{tabular}{|l|l|}
+\hline
+\textbf{Category} & \textbf{Details} \\
+\hline
+Total Participants & 18 \\
+\hline
+Occupations & Student, Other, CEO \\
+\hline
+Gender Distribution & 5 Female, 13 Male \\
+\hline
+\end{tabular}
+\label{tab:general-statistics}
+\end{table}
+
+
+\subsection{Section 1. General evaluation}
+
+The first section asks which application participants find easier to use. Unsurprisingly, the previous iteration wins here, since for most users it has convenient "live update" feature. 
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.6\linewidth]{figures/evaluation/which-one-easier}
+  \caption{Which version of the application was easier to use?}
+  \label{fig:which-one-was-easier}
+\end{figure}
+
+
+\subsection{Section 2. Left side bar. Parameters}
+
+\subsubsection{Understandability}
+Interestingly enough the distribution in this question is exactly the same as for general one from previous question.  
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.6\linewidth]{figures/evaluation/which-one-under}
+  \caption{Which version of the left sidebar was more understandable?}
+  \label{fig:which-one-was-under}
+\end{figure}
+
+
+Some of test participants has left their opinion on the matter. While most agree that both version are good, some highlight how the old version contains immediate values for each preference so that "you do not need to click unnecessarily", while other acknowledge that new recommendation has different filtering mechanism: "hierarchical version preference keywords are better readable, and "Don't consider" is a better default value", which allows features to be disabled for recommendation. Some people prefer sliders for their convenience: "Sliders make it easy", while others like the explanations attached to each preference option: "it was easier to choose from given options instead of having a range input option. ". 
+
+
+
+\subsubsection{Usefulness}
+In this criteria both versions of sidebars were much closer 
+ 
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.6\linewidth]{figures/evaluation/which-one-useful}
+  \caption{Which version of the left sidebar was more useful?}
+  \label{fig:which-one-was-useful}
+\end{figure}
+
+In the same opinion section, some participants explained their decision. Most notably people have noticed how much more easy and user-friendly is the Multi DestiRec approach in terms of recommendation generation: "The built-in touchpad makes navigation easier and faster, enabling users to search and access functions with minimal effort, which is especially valuable in fast-paced or high-pressure environments.". For some people the usefulness came from hierarchical nature of the second approach: "The first thing I would decide for a travel would be the area I wanted to travel. So the Hierarchical version is a clear winner for this reason.". Some people also preferred some options that the Multi-attibute version provided: "I think the Multi-attribute DestiRec allows me to set more specific preferences". 
+
+\subsection{Section 3. Right side bar. Recommendations}
+For this section same set of questions were asked from participants in regard to the right sidebar comparison. 
+
+\subsubsection{Understandability}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.6\linewidth]{figures/evaluation/r-which-one-under}
+  \caption{Which version of the right sidebar was more understandable?}
+  \label{fig:r-which-one-was-under}
+\end{figure}
+
+Here by far wins the Hierarchical approach. People like that the recommendations became less abstract: "info in multi-attribute is too abstract. hierarchical provides more relevant info" and more user friendly. Also the expressivity part is addressed as well: "The hit list provided by Hierarhical DestiRec is much more expressive than the statistics shown by Multi-attribute DestiRec". Another opinion also highlights the importance of POIs for recommendation use case: "The Hierarchical version is much better keeping the focus on why I'm using this app: to get recommendations to specific region by also listing the all the \_POI\_ which constructs that recommendation.".  
+
+  
+
+\subsubsection{Usefulness}
+
+Here by far wins Hierarchical version. 
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.6\linewidth]{figures/evaluation/r-which-one-useful}
+  \caption{Which version of the right sidebar was more useful?}
+  \label{fig:r-which-one-was-useful}
+\end{figure}
+
+People liked that recommendations contained pictures and website links. One user has even commented: "the result list in my recommendation also included preview pictures for the POIs which is what I really expect from such a recommendation app. It can boost my appetite to visit the POI :)". 
+
+
+
+
+\subsection{Section 4. General assessment}
+Some of the questions in this section have been added later than the initial review has started so the information might be less reliable, due to small sample space.   
+\subsubsection{Which application would you use?}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.6\linewidth]{figures/evaluation/which-v-future}
+  \caption{Which version would you use if given a chance?}
+  \label{fig:which-v-future}
+\end{figure}
+
+
+This question allows us to track which application is more desirable by the users. Mostly people liked the improvements done in the application as it is highlighted by their textual feedbacks.    
+
+ 
+ 
+\subsubsection{Scores}
+
+Both versions of the application currently share the same average rating of \texttt{4.17} out of 5. Although the means are identical, their variances differ. As seen in Fig. \ref{fig:rec-scores-users}, the \textbf{Hierarchical DestiRec} received more polarized scores, whereas the \textbf{Multi-attribute DestiRec} was rated more consistently.
+
+
+\begin{figure}[H]
+  \centering
+  \subfloat[Multi-attribute DestiRec Score]{
+    \includegraphics[width=0.45\linewidth]{figures/evaluation/m-score}
+  }
+  \hfill
+  \subfloat[Hierarchical DestiRec Score]{
+    \includegraphics[width=0.45\linewidth]{figures/evaluation/h-score}
+  }
+  \caption{Ratings given to each recommendation system}
+  \label{fig:rec-scores-users}
+\end{figure}
+
+
+\subsection{Summary}
+
+This evaluation has demonstrated both the real improvements and trade-offs introduced by the new frontend UI integrated with RDF-based backend recommendation engine. While most While most people really liked the right sidebar, some were not really in favour of the new hierarchical approach. 
+
+
+The vivid and colourful interface of the previous version was replaced with a more consistent visual design in the new version. These changes received mixed reactions, but they primarily reflect end-user preferences. Importantly, several of the usability concerns raised about the Hierarchical DestiRec version can be addressed with a few hours of UI refinement. In contrast, the Multi-attribute version lacks the extensibility to offer the same explanatory features.
+
+
+The new system not only introduces new features via hierarchical recommendation parameters, but also supports explainable reasoning paths - something non existent in the previous version. On a technical level, it benefits from a modular and testable design thanks to REST API compliance. Moreover, all of the information is back traceable to its wikidata source, which provides additional level of clarity for the user. For the future developers as another stakeholders this approach will allow to extend easily current pipeline with the new algorithms that will introduce additional complexities, that are application level decoupled from the frontend UI, leading to a more modular and maintainable codebase.   
+
+Additionally, the input parameter space and output result space have grown in complexity, enabling more nuanced and customizable recommendations. These aspects will be further analysed in the next section using quantitative analysis.
+
+
+\section{Quantitive evaluation}
+
+In the introduction section on trade-offs in Recommender Systems  \ref{section:tradeoffs-rs} we have spoken about two types of trade-offs that are most typical. This section will evaluate how does the updated \texttt{Hierarchical DestiRec} handles both of these trade-offs. The metrics and algorithms that will be used for this are heavily inspired by the \cite{jadon2024comprehensivesurveyevaluationtechniques} paper and their analysis on the evaluation methods in the RS. 
+
+\subsection{Accuracy vs Diversity}
+
+Even though we cannot quantitatively measure the \emph{accuracy}, due to the lack of ground truth data. However, the rule based nature of the system allows us to come up with alternative evaluation strategies. The main constraint that unsupervised setting like in the current implementation is that there are no labels to create a learning pattern, instead we operate on logical level (rule based). 
+
+However, despite these constraints it it possible to \textbf{quantify-diversity}, or to be more specific - diversity in the result set of the recommendation. It is called  Intra List Diversity (\emph{ILD}) or top-N recommended items diversity. Here is the main outline:
+
+\begin{equation}
+    \begin{aligned}
+        ILD(R) = \frac{2}{n \cdot (n - 1)} \cdot \sum_{i}^{n - 1}\sum_{j}^{n} dissimilarity(r_i, r_j)
+    \end{aligned}
+\end{equation}
+
+As you can see the formula computes average pairwise dissimilarity, which in turn provides how varied or homogenous is the output. 
+
+A higher \emph{ILD} indicates a more diverse recommendation list, which can be beneficial for making system more "creative". 
+
+\subsubsection{Defining dissimilarity function}
+To calculate \emph{ILD} meaningfully we first need to ground ourselves with the actual data that backend provides: 
+
+\begin{figure}[H]
+  \centering
+  \begin{lstlisting}[language=SPARQL]
+    record Recommendation {
+        type: string 
+        entities: {
+            region: string, 
+            parent: string,
+            ...
+            children: Children[]
+            explanation: {
+              forFeatures: string[]
+              avgDelta: float
+              scoreWeight: float
+            }
+            confidence: 0 to 1
+        }[];
+    }
+  \end{lstlisting}
+  \caption{Recommendation API Specification}
+  \label{fig:greater-than-api-response}
+\end{figure}
+
+The output provides insights into the important parameters that we can use from the recommendation response to create meaningful dissimilarity. From here we five key fields whose meanings directly influence the interpretation and differentiation of recommendation items. These fields are not homogenous and can be categorized into three types: 
+
+\textbf{Region Parent} - we can evaluate the identity between $r_1$ and $r_2$. If two regions have the same parent - they are more similar than the ones that do not. Formally: 
+
+
+\begin{equation}
+    \begin{aligned}
+        &dissimilarity_{parent}(r_1, r_2) = 1 - { \mathbb{1}( p_{r_1} = p_{r_2}) } 
+    \end{aligned}
+\end{equation}
+where $p_1$ is parent from $r_1$ and $p_2$ is parent of region $r_2$, and $\mathbb{1}$ is the indicator function that returns 1 if condition is true, 0 otherwise.  
+
+
+\textbf{Scalars} - values like \texttt{avgDelta}, \texttt{scoreWeight} and \textbf{confidence} have some statistical significance for the output - each represents its certain characteristics. \texttt{avgDelta} - the average deviation of the scores from the user preference baseline created in SPARQL. \texttt{scoreWeight} - specifies the weight that the current score contains (the bigger the weight the better was original feature score). Lastly \textbf{confidence} - is the actual ratio match that this region has. 
+
+Dissimilarity for these values, we compute \texttt{Eucleadean distance} between their normalized fields:
+
+\begin{equation}
+    \begin{aligned}
+        &dissmilarity_{scalars}(r_1, r_2) = \left\lVert \textbf{v}_{r_1} - \textbf{v}_{r_2} \right\rVert 
+    \end{aligned}
+\end{equation}
+
+
+We need to normalize values that are coming from the unconstrained sources of \texttt{avgDelta} and \texttt{scoreWeight}. We construct a vector which relies on the logarithmic trick to place the value between 0 and 1 (Eq. \ref{eq:logarithm-trick}). Normalization by min and max is unfortunately impossible due to implementational constraints. 
+
+\begin{equation}
+\label{eq:logarithm-trick}
+    \begin{aligned}
+    \textbf{v}_{r_i} = \left[ \begin{array}{c}
+c_{r_i}  \\  \frac{\delta_{r_i}}{\delta_{r_i} + 10}   \\ \frac{w_{r_i}}{w_{r_i} + 10} \end{array} \right]
+    \end{aligned}
+\end{equation}
+
+where:
+\begin{itemize}
+    \item $c_{r_i}$ - confidence value of recommendation $r_i$
+    \item $\delta_{r_i}$ - average delta value of recommendation $r_i$
+    \item $w$ - score weight space of recommendation $r_i$
+\end{itemize}
+
+
+\textbf{Features} - we want to capture which features from predefined set of features is presented as a one hot-encoded vector. The predefined set of features $F_{static}$ is a nominal set that contains the following values: 
+
+\begin{equation}
+    \begin{aligned}
+&F_{static} = \{ \texttt{nature}, \texttt{hiking}, ...,  \texttt{architecture} \} \\
+&|F_{static}| = 11
+    \end{aligned}
+\end{equation}
+
+Thus we define features dissimilarity as the following:
+\begin{equation}
+    \begin{aligned}
+        &dissimilarity_{features}(r_1, r_2) = 1-Jaccard(f_{r_1}, f_{r_2})
+    \end{aligned}
+\end{equation}
+
+where $f_{r_i}$ is defined as 
+\begin{equation}
+    \begin{aligned}
+    &f_{r_i} = \{  \mathbb{1}(\varepsilon = \epsilon) | \varepsilon  \in F_{r_i},  \epsilon \in F_{static} \}    \\
+    &F_{r_i} \subseteq F_{static}
+    \end{aligned}
+\end{equation}
+
+Thus our final diversity metrics would look the following: 
+\begin{equation}
+    \begin{aligned}
+    &ILD(R) = \frac{2}{n \cdot (n - 1)} \cdot \sum_{i}^{n - 1}\sum_{j}^{n} weighted\_dissimilarity(r_i, r_j)
+    \end{aligned}
+\end{equation}
+Where weighed dissimilarity is the defined as the following: 
+
+\begin{equation}
+\begin{aligned}
+\text{weighted\_dissimilarity}(r_i, r_j) =\ & 
+\omega_{\text{parent}} \cdot \text{dissimilarity}_{\text{parent}}(r_i, r_j) \\
+&+ \omega_{\text{scalars}} \cdot \text{dissimilarity}_{\text{scalars}}(r_i, r_j) \\
+&+ \omega_{\text{features}} \cdot \text{dissimilarity}_{\text{features}}(r_i, r_j)
+\end{aligned}
+\end{equation}
+
+
+We have modified dissimilarity to be weighted every aspect contributes differently to the overall score. For example, for the region having a common parent might not indicate strong correlation between them, even though it exists. For this evaluation we have chosen the following weights:  $ \omega_{parent} = 0.1$, $ \omega_{scalars} = 0.6$, $\omega_{features} = 0.3$. 
+
+
+
+\subsubsection{Evaluation pipeline}
+
+Now once we have defined all our dissimilarity function we can speak about the evaluation pipeline. Generally what we want to achieve is to simulate realistic input constraints that will be similar to real life user usage. 
+
+We have three types of inputs into the algorithm, mainly:
+\begin{itemize}
+    \item \textbf{Features} - these are feature preferences that user provides. It has type: \texttt{\{ score: int, isActive: bool  \}[]} 
+    \item \textbf{User parameters} - this is currently region level target and scope information. \texttt{ \{ fromRegion: string, toRegionType: RegionType \}}
+    \item \textbf{Hyperparameters} - these values define how algorithm will work as described in subsection \ref{subsec:greater-than-math}  
+\end{itemize}
+
+We have to isolate the  two of out of three inputs types,  to actually see what is the diversity, since diversity will be drastically different depending on the profiles. Thus, it was decided that the best representation would be to have statically generated parameters (both hyperparameters and user defined), and to use for the feature generation uniform randomization (both for the integer score and for the boolean flag). 
+
+Thus, the parameter profiles were defined as follows: 
+
+\textbf{Default parameters}
+
+\begin{figure}[H]
+  \centering
+  \begin{lstlisting}[language=python, basicstyle=\ttfamily]
+{
+    'matchRatio': 0.1, 'addExplanations': True, 'maxResults': 10,
+    'tolerance': 10, 'fromRegion': 'Earth', 'toRegionType': 'Country'
+}
+  \end{lstlisting}
+  \label{fig:default-params}
+\end{figure}
+
+Standard profile that is used in the on the frontend. Allows soft matching via low \texttt{matchRatio}. Checks the usual profile area of the whole world for the countries. 
+
+
+\textbf{Strict parameters}
+
+\begin{figure}[H]
+  \centering
+  \begin{lstlisting}[language=python, basicstyle=\ttfamily]
+{
+    'matchRatio': 0.8, 'addExplanations': True, 'maxResults': 10,
+    'tolerance': 0, 'fromRegion': 'Earth', 'toRegionType': 'Country'
+}
+  \end{lstlisting}
+  \label{fig:strict-params}
+\end{figure}
+
+Similar to standard profile in its search area, but much stricter. Soft matching though exists since \texttt{matchRatio} is so high the effect is expected to be less noticeable. Despite this it should work differently than \texttt{ExactlyWhatUserWants} strategy, since still selects more regions (bigger than logic prevails even if \texttt{matchRatio} = 1)
+
+\textbf{Softest params}
+
+\begin{figure}[H]
+  \centering
+  \begin{lstlisting}[language=python, basicstyle=\ttfamily]
+{
+    'matchRatio': 0.05, 'addExplanations': True, 'maxResults': 10,
+    'tolerance': 50, 'fromRegion': 'Earth', 'toRegionType': 'Country'
+}
+  \end{lstlisting}
+  \label{fig:softest-params}
+\end{figure}
+
+This version accepts the biggest quantity of regions, however, essential filtering principle is almost lost. 
+
+\textbf{Continent Centric}
+
+This profile was created to ensure that with reducing region's output space we reduce the diversity as well.  
+
+\begin{figure}[H]
+  \centering
+  \begin{lstlisting}[language=python, basicstyle=\ttfamily]
+{
+    'matchRatio': 0.1, 'addExplanations': True, 'maxResults': 10,
+    'tolerance': 0, 'fromRegion': 'Europe', 'toRegionType': 'Continent'
+}
+  \end{lstlisting}
+  \label{fig:continent-params}
+\end{figure}
+
+For each profile we will run algorithm 10 times to ensure statistical consistency. In each iteration backend should return 10 regions which are recommended. Let us look at the pseudocode of this algorithm: 
+
+
+\begin{figure}[H]
+  \centering
+  \begin{lstlisting}[language=python, basicstyle=\ttfamily]
+  for profile in profiles:
+    for i in 0..10:
+        user_preferences = regenerate_user_preferences()
+        response = request_sender(user_preferences)
+        results[profile][i] = {
+            'regions': response.regions
+            'features': user_preferences.features
+            'internal_diversity':  response.regions.length > 2 
+            ? ILD(response.regions) 
+            : 0
+        }
+  \end{lstlisting}
+  \label{fig:continent-params}
+\end{figure}
+
+\subsubsection{Results and conclusions}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1\linewidth]{TUM Thesis for Informatics Template (4)/figures/q-evaluation/profiles-output.png}
+  \caption{Heatmap for profiles diversity calculations}
+  \label{fig:profiles-heatmap}
+\end{figure}
+
+In the Fig. \ref{fig:profiles-heatmap} we can see how did the each profile behave. Since, we have prematurely normalized the values, we know that maximum diversity occurs when dissimilarity equals to 1.  As expected the best evaluation was given by the default profile since it encapsulates well the trade-off between exploration and exploitation. Generally we can see that even though random (which is softest in the paper) had softest parameter selection, it made algorithm perform worse in terms of diversity it its results. We can also notice how damaging it might be to use \texttt{matchRatio} that is too high. 
+
+Next, let us look at some statistics that "default" profile generates: 
+
+\begin{table}[htbp]
+  \centering
+  \caption{Statistical Summary for the 'Default' Profile}
+  \label{tab:default-profile-stats}
+  \begin{tabular}{l r}
+    \toprule
+    \textbf{Metric} & \textbf{Value} \\
+    \midrule
+    Total Attempts & 10 \\
+    Successful Attempts (Diversity > 0) & 9 \\
+    Success Rate (\%) & 90.0\% \\
+    \midrule
+    Mean (Successful) & 0.1162 \\
+    Median (Successful) & 0.1082 \\
+    Standard Deviation (Successful) & 0.0202 \\
+    Minimum (Successful) & 0.0928 \\
+    Maximum (Successful) & 0.1556 \\
+    Interquartile Range (IQR) & 0.0290 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Since, we have normalized our values between 0 and 1 we made certain assertions based on this results: 
+
+\begin{itemize}
+    \item \textbf{High relevance and system predictability}. The results confirm that the system excels at its primary function: delivering a highly relevant and predictable set of top-N recommendations. The low mean diversity score of 0.1162 is not a sign of poor performance but rather a direct quantitative measure of the system's precision. 
+    \item \textbf{A Deliberate Trade-Off: Prioritizing Relevance over Serendipity}. These results clearly illustrate a fundamental trade-off in recommender systems between relevance and serendipity (or diversity). The 'Default' profile is deliberately calibrated to favour relevance, which this evaluation has confirmed. 
+\end{itemize}
+
+However, at the same time the evaluation shows that the clear next goals would be integration of user profiles with dynamic risk evaluation which might lead to bigger diversity scores of the evaluation. 
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1\linewidth]{TUM Thesis for Informatics Template (4)/figures/q-evaluation/specificity.png}
+  \caption{High specificity consequence}
+  \label{fig:profiles-heatmap}
+\end{figure}
+
+Another hypothesis that this evaluation proves is the another imporovement area for the current recommender system - mainly the high specificity problem. There is much higher change to get decent recommendations when having lower feature preferences. This is however, more a issue of the sparcity of some features in the database(Table \ref{tab:poi-counts}). Even though, the ACO algorithm was mechanisms to balance out feature types, there is still huge gap between their representation. This is another improvement pin point from the current design, which provides bias towards certain groups of feature types.
+
+\begin{table}[H]
+  \centering
+  \caption{POI Counts by Category}
+  \label{tab:poi-counts}
+  \begin{tabular}{l r}
+    \toprule
+    \textbf{Category} & \textbf{Count of POIs} \\
+    \midrule
+    Nature & 19,972 \\
+    Culture & 1,936 \\
+    Entertainment & 499 \\
+    Culinary & 139 \\
+    Beach & 714 \\
+    Architecture & 711 \\
+    Shopping & 38 \\
+    Hiking & 137 \\
+    Wintersports & 90 \\
+    Watersports & 27 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+
+\subsection{Database model evaluation}
+
+\textbf{BNode Evaluation} checks how many blank nodes exist in the database and what is their redundance ration. This is of the evaluations that pointed to a bug in the system that was never been noticed before. Take a look at these two images 
+
+
+\begin{figure}[H]
+  \centering
+  \subfloat[An unoptimized KG]{
+    \includegraphics[width=0.55\linewidth]{TUM Thesis for Informatics Template (4)/figures/q-evaluation/db-overbrown.png}
+  }
+  \hfill
+  \subfloat[Optimized KG]{
+    \includegraphics[width=0.55\linewidth]{TUM Thesis for Informatics Template (4)/figures/q-evaluation/db-normal.png}
+  }
+  \caption{A size comparison between two databases with almost the same amount of triples}
+  \label{fig:two-db-stats}
+\end{figure}
+
+Even though both databases work in similar way, one is significantly slower the other one due to the size overhead. We can see this difference if we run \texttt{BNode Quality Query} sanity check: 
+
+\begin{figure}[H]
+  \centering
+  \begin{lstlisting}[language=python, basicstyle=\ttfamily]
+  SELECT 
+  (COUNT(?bnode) as ?totalBNode) 
+  (COUNT(DISTINCT ?structureHash) as ?uniqueStructures)
+    {
+        ?bnode ?p ?o . 
+        FILTER(isBLANK(?bnode))
+        BIND(SHA256(CONCAT(STR(?p), STR(?o))) as ?structureHash)
+    }
+  \end{lstlisting}
+  \label{fig:bnode-check}
+\end{figure}
+
+We get two different results: 
+\begin{table}[htbp]
+  \centering
+  \caption{Comparison of BNode Statistics Across Databases}
+  \label{tab:bnode-comparison}
+  \begin{tabular}{l r r}
+    \toprule
+    \textbf{Database} & \textbf{Unique Structures} & \textbf{Total BNodes} \\
+    \midrule
+    Fixed Semantics DB & 129 & 1,952 \\
+    Buggy Semantics DB & 131 & 15,895 \\
+    \midrule
+    Difference & +2 & +13,943 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Size in the second DB exceeds almost by 10 times the size of the optimized version. The becomes more apparent once we run the query to check ontological consitency on the \texttt{ABox}:
+
+
+\begin{figure}[H]
+  \centering
+  \begin{lstlisting}[language=python, basicstyle=\ttfamily]
+    PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+    PREFIX owl: <http://www.w3.org/2002/07/owl#>
+    PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+    select (COUNT(DISTINCT ?s) as ?cnt ) where {
+        ?s a owl:Class .
+        ?s a owl:NamedIndividual
+    } 
+  \end{lstlisting}
+  \label{fig:difference-cls-named}
+\end{figure}
+
+After the careful examination the bug was fixed. Semantics was breaking on the very top level, in the top level ontology. Instead of defining top ontologies as classes, meaning \texttt{:Concept a owl:Class}, they have been assigned as subclasses of the OWL Class:  \texttt{:Concept rdfs:subPropertyOf owl:Class}. This lead to a chain reaction that has caused all the children of the top ontologies, infer that they are also instances of type \texttt{owl:Class}, and of \texttt{owl:NamedIndividual}. While this is permitted by the OWL rules to support nominals, this was absolutely unwanted behavior from the database. 
+
+
+\subsection{GraphDB Metrics}
+GraphDB provides set of comprehensive tools to evaluate you current graph state. First is the general statistics from \ref{fig:two-db-stats}. Another important metric is the class overview and their parent-child relationships. In GraphDB this could be viewed in the \texttt{Class Hierarchy} tab: 
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1\linewidth]{TUM Thesis for Informatics Template (4)/figures/q-evaluation/ontology-view-clas-hierarchy.png}
+  \caption{Hierarchical View of Destirec}
+  \label{fig:destirec-hiear}
+\end{figure}
+
+This view can serve two purposes
+
+\begin{enumerate}
+    \item Can be used as visual guide for user to classes and their instances that he is interested to explore
+    \item Can be used as validation tool for checking ontology consistency and hierarchical organization.
+\end{enumerate}
+
+Right now, it can be via this graph it can be confirmed that one of the goals - to have strong ontology tree was delivered. 
+
+
+Another useful visualization tool for analysing graph and its entities behavior is \texttt{Class Relationships} Sankey Chart. 
+
+
+\begin{figure}[H]
+  \centering
+  \subfloat[Outgoing relations]{
+    \includegraphics[width=0.45\linewidth]{TUM Thesis for Informatics Template (4)/figures/q-evaluation/outgoing-rels.png}
+  }
+  \hfill
+  \subfloat[Incoming relations]{
+    \includegraphics[width=0.45\linewidth]{TUM Thesis for Informatics Template (4)/figures/q-evaluation/incoming-rels.png}
+  }
+  \caption{Outcoming and incoming connections from the nodes}
+  \label{fig:sankey-chart}
+\end{figure}
+
+From this visualization we can clearly see which classes are dominant in the database, how do they relate to each other. From the Fig. \ref{fig:sankey-chart} we can see how clearly the point outgoing links come from the visually dominant classes like \texttt{:POI} or \texttt{:Region}. We can also see that POI contains most of the mass distribution in the database. Moreover, in the first graph shows how the relative volume of \texttt{:POI}in \texttt{:Region} relationships compares to \texttt{:Region} in \texttt{:Region} relations, offering insights into the spatial nesting depth and instance distribution
+
+\begin{figure}[H]
+  \centering
+  \subfloat[Visual graph Good Quality]{
+    \includegraphics[width=0.45\linewidth]{TUM Thesis for Informatics Template (4)/figures/q-evaluation/visual-graph.png}
+  }
+  \hfill
+  \subfloat[Visual graph Fair Quality]{
+    \includegraphics[width=0.45\linewidth]{TUM Thesis for Informatics Template (4)/figures/q-evaluation/visual-graph-fair.png}
+  }
+  \caption{Fair quality is much more common than good one}
+  \label{fig:sankey-chart}
+\end{figure}
+
+Finally, the Visual Graph tool provides an exploratory interface where users can iteratively expand nodes to uncover indirect relationships and potentially discover unexpected connections within the dataset. While not used for formal evaluation, it is particularly useful for users unfamiliar with the underlying ontology
+
+\section{Evaluation conclusions}
+
+Evaluation of the algorithm and knowledge graph provided multiple insights into the current state of the application and its future developments. User evaluation highlighted that more refinement of the UI, especially on the left panel is needed for seamless experience. The randomized diversity evaluation of the \textbf{GreaterThan} algorithm algorithm confirmed its strengths in delivering relevant recommendations with a satisfactory degree of diversification. Next we will talk about the possible extensions and future work of the \texttt{Hierarchical Destirec}.

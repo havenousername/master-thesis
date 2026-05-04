@@ -1,0 +1,410 @@
+\chapter{Knowledge Graph Generation} 
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.6\linewidth]{figures/wikidata/semantic-publishing-wordlift.png}
+  \caption{How KG complete each other with information in semantics web}
+  \label{fig:sem-web}
+\end{figure}
+
+One of the main advantages of RDF (Resource Description Framework) systems is their integration with the World Wide Web and its knowledge hub. Today, many RDF knowledge bases exist that are not open source but still offer SPARQL endpoints. Websites like DBPedia \cite{dbpedia} and Wikidata \cite{wikidata} serve as excellent learning resources about the Semantic Web, providing a comprehensive overview of knowledge in the humanities in a meaningful way. These platforms also feature user interfaces that facilitate exploration and satisfy general curiosity. However, this chapter will primarily focus on how these databases generate regional information in DestiRec and explore further possibilities for information collection.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.6\linewidth]{figures/wikidata/query-recent-events-wikidata.jpg}
+  \caption{Example query in Wikidata using their web interface}
+  \label{fig:counting-region}
+\end{figure}
+
+
+\subsection{Federated Queries and FedX repositories}
+
+Federated Query is a part of official W3C standard for the SPARQL query language, and is considered to be an extension of this format with addition of new \texttt{SERVICE} in \texttt{SPARQL 1.1} to support queries that merge data distributed across the Web. The standard allows to send requests to other RDF databases all around web right from the query input. Most of the services like Wikidata have an open access to the SPARQL endpoint, however, sometimes authorization might be required from the agent. 
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.6\linewidth]{figures/wikidata/fedx.png}
+  \caption{Creating FedX repository}
+  \label{fig:fedx}
+\end{figure}
+
+FedX repository is a feature of RDF4J framework that is supported by the GraphDB. FedX repository is a special repository that could be used for the federated access to different RDF repositories and other RDF4J repositories \textbf{without specifying} their endpoint in each query. It also allows to preconfigure authentication beforehand. Even though it has these features, in the current application state it was decided to use more simple battle testing \texttt{SERVICE} queries and send their result directly to our repository. Additional distribution though might provide a better encapsulation, would also be harder to maintain. 
+
+
+\subsection{Obtaining regions from Wikidata}
+The next step of KG construction is to create actual queries pipeline that will collect the data from the wikidata endpoint. The pipeline could be represented by the following pseudocode. 
+
+\begin{figure}[htpb]
+  \centering
+  \begin{tabular}{c}
+  \begin{lstlisting}[language=python]
+    levels = [Earth, Continent, ContinentRegion, Country, District]
+    for level in levels:
+        selectedQuery = queries[level]
+        future = async {
+            result = sendQuery(selectedQuery, level.parent)
+            if result is not empty:
+                regions = parse(result, Region)
+                bulkyCreate(regions)
+        }
+        runParallel(future)
+  \end{lstlisting}
+  \end{tabular}
+  \caption{Pseudocode for querying and constructing the region hierarchy from Wikidata}
+  \label{fig:region-structure}
+\end{figure}
+
+
+In real code compared to pseudocode the recursion is used to achieve for depth and breath parallelization, since neighbour regions do not depend on each other in their queries. In general query to wikidata looks very similar to each other. The difference lies in small details like information about \textbf{osm} map or its parent properties. 
+\begin{figure}[H]
+  \centering
+  \begin{lstlisting}[language=SPARQL]
+    SERVICE <https://query.wikidata.org/sparql> {
+        SELECT ?region ?regionLabel WHERE {
+            ?region wdt:P31 wd:Q82794 . # instance of relation
+            ?region wdt:P361 <%s> . # part of, who is parent?
+            SERVICE wikibase:label
+            { bd:serviceParam wikibase:language "[AUTO_LANGUAGE],en". }s 
+            # add appropriate labels for the IRI's
+        }
+    }
+  \end{lstlisting}
+  \caption{Example of query to get all continent regions}
+  \label{fig:select-continent-region}
+\end{figure}
+
+One big exception is continent query. During development it turned out that Wikidata assigns continent class to regions using geographic rationale and not conventional one used in everyday life. This way we could find continents like \texttt{AfricaEuroAsia} megacontinent which is correct from geography point of view but not usable for the recommender application. Thus, we manually query all the instances we think of as "continents". 
+
+\begin{figure}[H]
+      \centering
+      \begin{lstlisting}[language=SPARQL]
+        SERVICE <https://query.wikidata.org/sparql> {
+            SELECT ?continent ?continentLabel ?geoShape WHERE {
+                VALUES ?continent {
+                    wd:Q15      # Africa
+                    wd:Q51      # Antarctica
+                    wd:Q48      # Asia
+                    wd:Q46      # Europe
+                    wd:Q49      # North America
+                    wd:Q18      # South America
+                    wd:Q538     # Australia
+                }
+
+                OPTIONAL { ?continent wdt:P3896 ?geoShape }
+
+                SERVICE wikibase:label {
+                    bd:serviceParam wikibase:language "[AUTO_LANGUAGE],en" .
+                }
+            }
+        }
+      \end{lstlisting}
+      \caption{Example of query to get all continent regions}
+      \label{fig:select-continent-region}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\begin{lstlisting}[style=logstyle, caption={Concurrent region creation logs}, label={lst:region-creation}]
+%*\loginfo{2025-06-08T03:02:52.048+02:00} [destirec] [ForkJoinPool.commonPool-worker-7] 
+
+RegionService: Create region with DTO: 
+  RegionDto(
+    id=http://destirec.com/resource/region/SouthAmerica,
+    name=South America,
+    type=CONTINENT,
+    parentRegion=
+    http://destirec.com/resource/region/Earth,
+    sourceIRI= http://www.wikidata.org/entity/Q18
+  )
+
+%*\loginfo{2025-06-08T03:02:52.911+02:00} [destirec] [ForkJoinPool.commonPool-worker-7]
+RegionService: Region with DTO http://destirec.com/resource/region/SouthAmerica was created
+
+%*\loginfo{2025-06-08T03:02:52.944+02:00} [destirec] [ForkJoinPool.commonPool-worker-8]
+RegionService: Region with DTO http://destirec.com/resource/region/Europe was created
+\end{lstlisting}
+\end{figure}
+
+\subsection{Obtaining POIs from Wikidata}
+
+POI's generation might be even more important and nuanced than the generation of regions themselves, this is where scoring information comes in the end of the day. However, there are myriads of points of interest that might have an importance depending on the application context. Since in our case we already have a set of predefined \texttt{:Features} that we are interested in, for those features we need to find the POI's. The most straightforward solution is to find a mapping between our application features and wikidata entity names. In the end here are the entities that are selected for the as potential sources of POI's. 
+
+\begin{lstlisting}[language=Java,  breaklines=true]
+public enum QTypes {
+    // NATURE
+    MOUNTAIN("Q8502"),
+    LAKE("Q23397"),
+    PARK("Q22698"),
+    FOREST("Q4421"),
+    NATURAL_RESERVE("Q472972"),
+    CANYON("Q623578"),
+
+    // ARCHITECTURE
+    HISTORIC_DISTRICT("Q839954"),
+    UNESCO_SITE("Q839954"),
+    CATHEDRAL("Q41176"),
+    CASTLE("Q124714"),
+
+    // HIKING
+    HIKING_TRAIL("Q209939"),
+    CLIMBING_AREA("Q4970"),
+    CLIMBING_ROUTE("Q1779811"),
+    LOOKOUT_POINT("Q207326"),
+
+    // WINTERSPORTS
+    SNOWBOARDING("Q210327"),
+    SKIING("Q54202"),
+    SKI_JUMPING("Q180809"),
+    SLEDDING("Q1506654"),
+    SKI_RESORT("Q130003"),
+    ICE_CLIMBING("Q173211"),
+    SNOW_PARK("Q2202162"),
+
+    // WATERSPORTS
+    DIVING_SPOT("Q1337009"),
+    SCUBA_DIVING("Q133740"),
+    SURF_SPOT("Q652733"),
+    MARINA("Q1372364"),
+    WATER_PARK("Q37038"),
+
+
+    // ENTERTAINMENT
+    AMUSEMENT_PARK("Q1493709"),
+    THEME_PARK("Q1824207"),
+    KART_RACING_TRACK("Q1735272"),
+    SHOOTING_RANGE("Q1407358"),
+    ARCADE("Q133357"),
+    ESCAPE_ROOM("Q28154028"),
+    FESTIVAL_VENUE("Q183424"),
+    ICE_CREAM_SHOP("Q27017155"),
+    BOWLING_ALLEY("Q1502956"),
+    BEER_GARDEN("Q1324011"),
+    BREWERY("Q131734"),
+
+
+    // CULINARY
+    RESTAURANT("Q11707"),
+    STREET_FOOD_VENUE("Q18119866"),
+    FOOD_MARKET("Q210272"),
+
+
+    // SHOPPING
+    SHOPPING_MALL("Q55488"),
+    SOUVENIR_SHOP("Q18534524"),
+    MARKET("Q3305213"),
+
+    // BEACH
+    BEACH("Q40080"),
+
+    // CULTURE
+    MUSEUM("Q33506"),
+    ART_GALLERY("Q871905");
+}
+\end{lstlisting}
+
+While this solution is somewhat hardcoded, it provides a sufficient data baseline to initiate the POI retrieval process. Pseudocode for POI generation could be expressed as the following: 
+
+\begin{figure}[htpb]
+  \begin{lstlisting}[language=python]
+    districts = select_with_unfetched_pois(all_district)
+    for parallel batch in districts[0, batch_size]:
+        selectedQuery = queries[POI]
+        future = async {
+            result = sendPOIQuery(wikidata, selectedQuery, level.parent)
+            if result is not empty:
+                pois = parse(result, Region)
+                pois = merge(pois, sendPOIQuery(dbpedia))
+                for district in batch:
+                    district_pois = pois.filter(district)
+                    hp = ACOHyperparameters.generate()
+                    aco_pois = ACOOptimizer(district_pois, hp)
+                bulkyCreateaco_pois
+        }
+        runParallel(future)
+    updateOntologies()
+  \end{lstlisting}
+  \caption{Pseudocode for querying and creating pois from the federated query}
+  \label{fig:poi-generation}
+\end{figure}
+
+There are several important distinctions between the POI generation step and the earlier region creation:
+
+
+\begin{enumerate}
+    \item \textbf{High POI volume per district:} Each district can contain a large number of POIs. Therefore, it is more efficient to query POIs for a batch of districts at once. This introduces the first optimization parameter: the number of districts in a batch. A batch size that is too small may underutilize endpoint capacity, while a batch that is too large could trigger timeouts or memory issues.
+    
+    \item \textbf{Federated querying:} Unlike the region construction phase, this process accesses multiple SPARQL endpoints. This is essential for enriching POIs with additional attributes required for scoring and filtering. Querying only one source might result in incomplete or low-quality data.
+    
+    \item \textbf{Optimization-based filtering:} After fetching POIs, an optimization algorithm (e.g., Ant Colony Optimization) is used to select the most representative subset for each district. This serves two purposes: reducing storage demands and ensuring data quality. Instead of indiscriminately storing thousands of POIs per region, the process filters them based on relevance and representativeness.
+
+    \item \textbf{Semantic enrichment:} While the retrieval process is crucial, the final step introduces an equally important distinction—POIs serve as anchors for generating semantic knowledge within the database. Specifically, the quality bindings discussed in the previous chapter are instantiated per POI and tailored to user preferences. This approach not only simplifies ontology maintenance but also provides a controlled mechanism for managing and evolving semantic representations. 
+\end{enumerate}
+
+\subsection{Scoring POI feature}
+
+To make the decision over the POIs and regions we need some kind of scoring system that already exists for this entities. The scores as discussed before, will be aggregated for the regions from the POIs. However how do we define a good POI? There is no right answer to this question, especially considering how complex this problem actually is. There are several techniques that could be used to achieve that mainly:
+\begin{itemize}
+    \item Heuristic scoring - a system designer manually defines weights and rules on what makes POI valuable  
+    \item Machine learning and deep learning - training and validating ML or DL model that then will generate scores based on input 
+    \item Using real data scores from the internet sources, like tripadvisor or google maps
+\end{itemize}
+
+Each of these approaches has inherent limitations. Heuristic methods are often subjective and prone to designer bias. ML-based techniques require large, high-quality datasets, which may not be readily available. External scoring sources are appealing due to their scale and objectivity, yet they also introduce potential reliability issues: reviews may be manipulated through incentives (e.g., free meals or fake reviews), and access to such APIs is limited. For instance, Google Places API offers only 10,000 free requests per month—insufficient when considering that the current dataset includes over 15,000 POIs, and additional overhead must be factored in for retries and failed requests.
+
+Given these constraints, a fully comprehensive scoring pipeline is currently infeasible. Therefore, this work adopts a heuristic approach with well-defined rules to assign a preliminary "goodness" factor. While not perfect, this provides a transparent and controllable starting point, which may be augmented by more sophisticated methods in future iterations. 
+
+After careful examination of most of POI wikidata pages these are the properties that might be important for the score generation:
+
+\begin{table}[H]
+    \centering
+    \begin{tabularx}{\textwidth}{llXl}
+    \toprule
+    \textbf{Property} & \textbf{Type} & \textbf{Explanation} & \textbf{Indicates} \\
+    \midrule
+    \texttt{statements} & Integer & Number of RDF triples linked to the POI & Data richness \\
+    \texttt{internetPopularity} & Short & External links to sites like TripAdvisor, Quora & Online attention \\
+    \texttt{siteLinks} & Integer & Number of Wikipedia language versions linking to POI & Global notability \\
+    \texttt{outgoingLinks} & Integer & Number of outbound links to other entities & Graph connectivity \\
+    \texttt{hasImage} & Boolean & Whether the POI has an image in Wikidata & Visual relevance \\
+    \texttt{officialWebsite} & Boolean & Whether an official website is linked & Real-world validity \\
+    \texttt{coord} & Boolean & Whether geographic coordinates exist & Physical existence \\
+    \bottomrule
+    \end{tabularx}
+    \caption{Features used for heuristic scoring of POIs with their type, role, and what they indicate.}
+    \label{tab:poi-scoring-features}
+\end{table}
+
+Thus each \texttt{:POIClass} that will be fed into the Ant Colony Optimization will have the following score method: 
+
+\begin{figure}[H]
+  \begin{lstlisting}[language=java]
+     public double getHeuristicScore() {
+        return normalizeValue(statements, STATEMENTS_MAX, STATEMENTS_MIN) +
+               normalizeValue(internetPopularity,
+               INTERNET_POPULARITY_MAX, INTERNET_POPULARITY_MIN) +
+               normalizeValue(outgoingLinks, OUTGOING_LINKS_MAX, OUTGOING_LINKS_MIN) +
+               normalizeValue(siteLinks, SITE_LINKS_MAX, SITE_LINKS_MIN) +
+               normalizeValue(hasImage ? 1 : 0, 1, 0) +
+               normalizeValue(officialWebsite != null ? 1 : 0, 1, 0) +
+               normalizeValue(coords != null ? 1 : 0, 1, 0);
+    }
+  \end{lstlisting}
+  \caption{Getter for the heuristic score}
+  \label{fig:heurisitc-score-poi}
+\end{figure}
+
+
+This design creates a very standard problem in the data science, how to handle normalization over the dataset? In this particular case normalization is done by using unit scaling approach: 
+$$
+x' = \frac{x - min(x)}{max(x) - min(x)}
+$$
+
+This is the most standard solution to bring values to common denominator. We have diverse scales from integers, which might bring only noise if not normalized. However, another question arises: normalize relative to what? There are myriads of strategies here as well, as the different methods might work for different use cases. However, the most popular methods are (i) global and (ii)local normalization and (iii)batch normalization. 
+
+\begin{itemize}
+    \item \textbf{Global normalization} - will mean that we will normalize our POI score according to what is the best/worst property scores exist in the whole world. While this initially might come off as appealing, the problem is that we are using these scores for (i) ACO optimization which is local region optimization, (ii) for recommendations, the scale that is arbitrary defined by the user. Meaning that ideally we would need to store not only global and local scores, but also relative to the country, continent etc. This is unfeasible in the current model, however, it show a general limitation of the scores when it comes to global comparison 
+    \item \textbf{Local normalization} - is great to use for the district level scoring, its implementation is straight forward and ACO is relatively reliable with such heuristics. However, it still fails to be the best solution considering previous point. It has an inherit local bias and this is its greatest flaw.
+    \item \textbf{Batch normalization} - a more in the middle approach, yet still does not provide full support for all levels objective scoring 
+    \item \textbf{Feature normalization} - another dimension of normalization, yet it is not great as an input for ACO optimization for the same reason as global optimization. However, its done just as a last step of POI creation, to normalize the scores between 0 and 100 to the recommendations 
+\end{itemize}
+
+Currently, in the application local normalization it used. Next let us look at the Ant Colony Optimization algorithm itself. 
+
+\subsection{Ant Colony Optimization as premature POI's filtering mechanism}
+
+As it was said before ACO is used here to derives the most representative POI's for the district. The ant colony optimization was selected because it represents an AI approach to solve a problem of selection from the large dataset. Usually we have a graph model where the ants are moving and leaving their pheromones this way making some paths more preferable than the others. In this version however, we do not have a graph representation, because each POI is independent from another one. This means rather then updating pheramones for the paths, we will update the nodes themselves. The idea is simple, ants via nondeterminism and their previous "experience" will select the most appropriate candidate based on their scores, ant moves and hyperparamaters that we will provide for the algorithm. We will modify standard algorithm to support the use case of the feature ans score based POI selection
+
+\subsubsection{Initialization}
+We get as an input the following data: 
+\begin{itemize}
+    \item $n$ - number of POIs (nodes) 
+    \item $scores_i$ - heuristic scores for each node 
+\end{itemize}
+Let us define iterative variables
+\begin{itemize} 
+    \item $\tau_i$ - phenomenon value associated with POI $i$
+    \item $\eta_i$ - heuristic score associate with POI $i$ 
+\end{itemize}
+
+As well as hyperparameters that define time complexity of the algorithm
+\begin{itemize} 
+    \item $m$ - number of ants per iteration 
+    \item $T$ - number of iterations
+\end{itemize}
+
+Next two hyperparameters define the behavior of the algorithm 
+\begin{itemize} 
+    \item $\alpha$ - pheromones influence on node selection
+    \item $\beta$ - heuristic score infuence of node selection
+\end{itemize}
+
+Next two hyperparameters define the the pheromones behavior specifically 
+\begin{itemize} 
+    \item $\rho$ - rate of pheromone evaporation between iterations 
+    \item $Q$ - pheromone boost factor  
+\end{itemize}
+
+Beside these standard hyperparameters we two more which define desired size of the algorithm 
+\begin{itemize}
+    \item $N$ - selection size of the algorithm 
+    \item $\mathcal{N}$ - max selection size, restricts the selection size as an upper limit
+\end{itemize}
+
+Next we initialize scores pheramons lists:
+$$
+\tau_{i}^{0} = 1, \eta_i = scores_i
+$$
+
+
+\subsubsection{Selection Probability (at iteration $t$)}
+
+For ant $k$, the probability of selecting POI $i$ from available set $A$ is:
+$$
+P_i^{t} = \frac{[\tau_i^{(t)}]^{\alpha} \cdot [\eta_i]^{\beta}}{\sum_{j \in A}{[\tau_j^{(t)}]^{\alpha} \cdot [\eta_i]^{\beta}}}
+$$
+
+
+\subsubsection{Solution construction} 
+Each ant constructs a solution $S_j \subseteq {1, ..., n}$ with $|S_k| = min(N, \mathcal{N})$ by sampling POIs based on $P_i^{t}$ 
+
+
+\subsubsection{Solution evaluation}
+
+Next we evaluate each solution based on our specific properties that doesnt only support goodness but also the desired properties of the solution set. In this case it is important to the solution to: 
+\begin{itemize}
+    \item Represent all features in an fair manner (entropy)
+    \item Have at least one feature POI in the result (coverage)
+\end{itemize}
+
+Thus we come to the following formula: 
+$
+score(S_k) = \sum_{i \in S_k} \eta_i + Q \cdot  diversity(S_k)
+$
+
+The diversity formula is driven by the points specified before and is a weighed sum of their influences: 
+$$
+diversity(S_k) =  w_1  \frac{1}{log(|F|)} \sum_{f \in F} - p_f log p_f + w_2\frac{|F_k|}{|F|}
+$$
+
+where:
+\begin{itemize}
+    \item $F$ - all possible feature (Nature, Architecture, etc.)
+    \item $F_k$ - features that are presented in solution $S_k$
+    \item $p_k$ - relative frequency of feature $f \in S_k$
+    \item $w_1, w_2$ - weights of each requirement for diversity
+\end{itemize}
+
+
+\subsection{Pheromone update}
+Evaporation: 
+$$\tau_i^{t+1} = (1- \rho) * \tau_i^(t)$$
+Reinforcement:
+$$\tau_i^{t+1} = \tau_i^{t} + Q \cdot scores_i(S^{(t)}_{best})$$
+where $S^{(t)}_{best}$ is best solution from iteration $t$
+
+\subsection{Final output}
+As the final output, after $T$ iteration we output the best solution of that iteration 
+$$
+S_{best} = {argmax}_{S_k} scores(S_{k})
+$$

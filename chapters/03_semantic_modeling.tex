@@ -1,0 +1,870 @@
+\chapter{Semantic modeling of Destirec Hierarchy}\label{chapter:semantic-model}
+
+This chapter introduces the update of how the regions are represented, in comparison with the previous version. In the previous version, the regions had a little structure but no semantic meaning: 
+
+\begin{figure}[htpb]
+  \centering
+  \begin{tabular}{c}
+  \begin{lstlisting}[style=jsonstyle]
+    {   
+        "ParentRegion":"",
+        "Region":"World",
+        "u_name":"",
+        "costPerWeek":"400",
+        "jan":"o",
+        ... 
+    },
+    {
+        "ParentRegion": "World",
+        "Region": "Europe",
+        ... 
+    }
+  \end{lstlisting}
+  \end{tabular}
+  \caption{Example of regions structure}\label{fig:region-structure}
+\end{figure}
+
+Looking at the world map we can see a hierarchy of regions and their subregions. The world contains continents, that contains subregions, that contains countries and the hierarchy goes down until exact locations (Points Of Interests). This can be represented as a graph structure, where each node corresponds to a region. The root and the inner node has subregions inside, which are their children, and recursion ends with leaf nodes that do not have any subregions inside.
+
+\begin{tikzpicture}[
+    node distance=3cm, % Distance between nodes
+    every node/.style={
+        draw, 
+        rounded corners, 
+        minimum height=1cm, 
+        minimum width=2.5cm, 
+        align=center,
+        font=\small % Slightly smaller font for nodes
+    },
+    every path/.style={
+        ->, 
+        thick, 
+        >=Stealth % Arrow style
+    },
+    edge label/.style={
+        draw=none, % No border around edge labels
+        font=\small, % Consistent font size
+        pos=0.5 % Center the label on the edge
+    },
+    title label/.style={
+        draw=none, % No border for title
+        font=\normalsize\bfseries, % Bold, normal-sized font for title
+        align=center
+    }
+]
+
+% Defining the nodes
+\node (leaf) {LeafRegion};
+\node (parent) [right=of leaf] {ParentRegion}; % Modern positioning syntax
+\node (root) [right=of parent] {RootRegion};
+
+% Adding the title node above the graph
+\node (title) [title label, above=1cm of parent] {Region Hierarchy Graph};
+
+% Drawing the edges with labels
+\draw (leaf) -- node[above, edge label]{isInside} (parent);
+\draw (parent) -- node[above, edge label]{isInside} (root);
+
+\end{tikzpicture}
+
+
+The questions is how do we represent this in RDF. One way would be to start with a mathematical framework that allows us to categorize things dependent on their attributes. Thus, we will use the backbone of OWL, called Description Logics, which is a category of First-Order Logic (FOL), so it has some limitations which make it decidable \textbf{under certain constraints}. This allows us to define our region ontology and later our user ontology to create the backbone of the recommender algorithm. Certain definitions and explanations in this work draw inspiration from \cite{openhpi_semanticweb}.
+
+\section{Description Logics}
+
+
+\begin{tumdefinition}[Logic]
+  Logic is the study of how to make formally correct deductions and inferences. Why formal logic: to allow machines to interpret it. Any logic $L := (S, \vDash)$ consists of 
+  \begin{itemize}
+      \item a set of statement $S$ and 
+      \item an entailment relation $\vDash$ (how to deduce new facts from the old facts).
+  \end{itemize}
+\end{tumdefinition}
+
+\begin{tumdefinition}[Syntax]
+  Symbols without meaning, defines rules, how to construct well-formed and valid sequences of symbols.
+\end{tumdefinition}
+
+
+\begin{tumdefinition}[Semantics]
+  Meaning of syntax, defined rules how the meaning of complex sequences of symbols can be derived from atomic sequences of symbols.
+\end{tumdefinition}
+
+In order to specify build and test tools or systems we need to precisely define relationships (like entailment) between logical statements. This way we can prevent unwanted behaviour and restrict the system to a meaningful set of rules. Moreover, the rules that we create could be extended creating new set of rules. That is what semantics is for. 
+
+
+First-Order Logic is known to represent the truthfulness of any kind of complex operation over the sets. The problem lies in the undecidability of the first order logics. Famous problems like SAT are considered NP-hard and not solvable with our current hardware constraints.
+
+\begin{tumdefinition}[Decidability]
+Decidability means that all \textbf{true entailment} could be found, and all \textbf{false entailment} can be refused within a finite time with automatic theorem proving mechanism behind.  
+\end{tumdefinition}
+
+
+Description Logic (DL) is a subset of First-Order Logic that deals with categories. Some more properties of DL include:
+
+
+\begin{itemize}
+  \item DL model concepts, roles and individuals, and their relationships.
+  \item In DL, from simple descriptions more complex descriptions are created with the help of \textbf{constructors}.
+  \item DLs differ in the applied constructors.
+  \item DLs have developed from \enquote{semantic networks}.
+  \item DLs are decidable (mostly).
+  \item DLs possess sufficient \textbf{expressivity}.
+  \item DLs are related to modal logics.
+\end{itemize}
+
+\subsection{DL Architecture}
+DL Knowledge Base consists of the following generics sets: 
+\begin{itemize}
+    \item \textbf{TBox} - Terminological knowledge. Knowledge about concepts of a domain. Represented by classes in OWL.
+    Example: $Writer \equiv Person \sqcap \exists author.Book $, writer is a term that is constructed from the conjunction of a class \texttt{Person} with relation \texttt{author} to the class \texttt{Book}. It means that a writer \textbf{has to} be an author of a book (does not matter what book).
+    \item \textbf{ABox} - Assertional knowledge. Knowledge about individuals/entities (DL is very restricted here).
+    Example: $Writer(GeorgeOrwell), author(AnimalFarm, GeorgeOrwell)$. Binds specific individuals in the database according to their terms (classes). It means that \texttt{GeorgeOrwell} is a \texttt{author} of \texttt{AnimalFarm}.
+    \item \textbf{RBox} - Role-centric Knowledge. Knowledge about role interdependency. Represented by properties in OWL. This is an example of subproperty inheritance in DL: $coAuthor \sqsubseteq author$.
+\end{itemize}
+
+Thus all these concepts construct a DL Knowledge Base, which has the following pipeline: 
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[
+    node distance=3cm, % Distance between nodes
+    every node/.style={
+        draw, 
+        rounded corners, 
+        minimum height=1cm, 
+        minimum width=2.5cm, 
+        align=center,
+        font=\small % Slightly smaller font for nodes
+    },
+    every path/.style={
+        ->, 
+        thick, 
+        >=Stealth % Arrow style
+    },
+    edge label/.style={
+        draw=none, % No border around edge labels
+        font=\small, % Consistent font size
+        pos=0.5 % Center the label on the edge
+    },
+  ]
+
+  % Defining the nodes
+    \node (dlkb) {DL Knowledge Base};
+    \node (ie) [right=of leaf] {Inference Engine}; % Modern positioning syntax
+    \node (i) [right=of parent] {Inference (new information)};
+    
+    % Drawing the edges with labels
+    \draw (dlkb) -- node[above, edge label]{Is Feed To} (ie);
+    \draw (ie) -- node[above, edge label]{Generates} (i);
+  \end{tikzpicture}
+  \caption{DL knowledge base feeding the inference engine}
+  \label{fig:dl-flow}
+\end{figure}
+
+As a consequence, DLs are a family of logic-based formalism applied in knowledge representation. Description Languages could be further divided into subsets. The most basic ones give the best computational performance, while the most expressive ones could end up in undecidability \cite{lampertExplainingUndecidabilityFirstorder2024}. 
+
+\subsection{ALC - Attribute Language with Complement}
+ALC is considered the smallest deductively complete DL. Each DL dialect is described by the constructors that are allowed to be used within its knowledge base. ALC has the most basic operators over sets (written DL syntax):
+\begin{itemize}
+    \item Conjunction, disjunction and negation are class constructors denoted as: $\sqcap, \sqcup,\neg$
+    \item Quantifiers that restrict domain and range of the roles 
+\end{itemize}
+
+ALC (and all other DLs) contains special concepts 
+\begin{itemize}
+    \item Top - $\top$ universal concept, the superclass of any other class
+    \item Bottom - $\bot$ special concept, the superclass of no other class
+\end{itemize}
+
+These two concepts can help in construction of meaningful axioms. To construct the axioms we can use two quantifiers:
+\begin{itemize}
+    \item Existential quantifier - $\exists R.C$ - means that the domain of role $R$ is $C$ concept. It is important, that it does not restrict $R$ having other concepts in its domain like $R.F$.
+    \item Universal quantifier - $\forall R.C$ - means that the domain of role $R$ is \textbf{always} $C$ concept. It is notable, that this means that no other concept can be in the domain of $R$. 
+\end{itemize}
+
+Finally the axioms can be generated using two operators:
+\begin{itemize}
+    \item Class Inclusion: $Novel \sqsubseteq Book$. This means that every novel is also a book.
+    \item Class Equivalence: $Prose \equiv Novel$. This means that all novels are also proses, and vice versa.
+\end{itemize}
+
+
+Even though ALC syntax is quite easy, it provides a good setup for the first rules for our Knowledge Graph. Each new DL dialect provides more constructors over the ALC and somehow could be mapped to one of the OWL family profile.
+
+\subsection{Ontology Web Language and Open World Assumption}
+OWL is an implementation of the Description Logics for the World Wide Web, as part of semantics web initiative. Semantics Web is an concept of creating interconnected web with the content that is not only syntactically correct, but also provides semantic meaning to automated and semi-automated systems. RDF being one of the backbones of the Semantics Web could be explained with its unique specification: 
+\begin{itemize}
+    \item RDF is a collection of triples, where each position has a semantic role,
+    \item RDF uses \textbf{IRIs} for identification and naming entities - just like in World Wide Web,
+    \item RDF could be visualised as a graph - ideal for modelling interconnected data,
+    \item RDF provides foundation upon which more expressive logical systems, such as Description Logics, can be built.
+\end{itemize}
+
+OWL builds upon RDF to express ontologies - structured, logic-based models of knowledge domains. It introduces constructs that map directly to the components of Description Logics:
+\begin{enumerate}
+    \item Classes (DL: concepts) – define sets of individuals, corresponding to the TBox (terminological component).
+    \item Properties (DL: roles) – describe relationships between individuals, corresponding to the RBox (role component).
+    \item Individuals – instances of classes, forming the ABox (assertional component).
+\end{enumerate}
+
+OWL operates under two foundational assumptions that fundamentally distinguish it from traditional database systems: 
+\begin{enumerate}
+    \item \textbf{Open World Assumption (OWA)} - is central to how OWL interprets information. Under OWA, the absence of the fact in the ontology does not imply that the fact is false - it simply means that system lacks information about it. Practically, if an ontology does not assert that event $X$ has occurred, OWL cannot conclude that $X$ did not occur. This contrasts with \textbf{Closed World Assumption (CWA)} commonly used in databases, and logical systems, where missing facts are treated as false. 
+    \item \textbf{No unique name assumption} - OWL assumes that differently named (IRIs) may refer to the same individual, unless explicitly stated otherwise. This principle complements OWA by allowing ontologies from different source to merge flexibly even when naming convention differ. 
+\end{enumerate}
+
+\subsection{OWL profiles}
+OWL profiles are subclasses of the OWL specification, that restrict the expressive power of OWL tools to specific set of operations, that are relatable to the DL constructors. The main reason for restricted classes is optimization and specification of the ontology rules for specific use case. 
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|l|p{4.5cm}|p{3.5cm}|p{3.5cm}|}
+\hline
+\textbf{OWL 2 Profile} & \textbf{Restrictions} & \textbf{Computational Complexity} & \textbf{Analogous DL Dialect} \\
+\hline
+\textbf{OWL 2 DL} & Full expressivity under DL constraints (no punning, no meta-modelling, etc.) & N2EXPTIME-complete & \texttt{SROIQ(D)} \\
+\hline
+\textbf{OWL 2 EL} & No disjunction ($\sqcup$), no universal quantification ($\forall$), no inverse roles & Polynomial time (PTIME) & \texttt{EL++} \\
+\hline
+\textbf{OWL 2 QL} & No existential quantifiers on RHS, no transitive roles in TBox & AC$^0$ (highly efficient query rewriting) & \texttt{DL-Lite\_R} \\
+\hline
+\textbf{OWL 2 RL} & Based on rule-based subset (Horn logic), restricted existential usage & Polynomial time (PTIME) & Fragment of \texttt{Horn-SHIQ} \\
+\hline
+\textbf{OWL Full} & No syntactic restrictions, RDF-compatible semantics & Undecidable & Not DL-based \\
+\hline
+\end{tabular}
+\caption{Overview of OWL 2 Profiles, their limitations, complexity, and corresponding DL dialects \cite{owl2profiles}}
+\label{tab:owl2-profiles}
+\end{table}
+
+For our use case we will mostly rely on OWL DL as the most general and widely used OWL profile. 
+
+In the following sub-sections the actual entities of DestiRec ontologies, their formulas and challenges of adapting a DL knowledge design will be discussed.
+
+\subsection{Top Ontology Classes}
+Top level ontology is the foundational ontology of the application. It should be general, cross-domain, and represent very generic concepts. Thus we start by defining four main classes that could occur in DestiRec knowledge base. 
+
+\begin{align*}
+  Object \sqsubseteq \top  \qquad	
+  Concept \sqsubseteq \top  \qquad	 
+  Actor \sqsubseteq \top  \qquad	
+  Event \sqsubseteq \top \\ 
+\end{align*}
+
+These rules will be translated to OWL using \texttt{subClassOf} property. Example: 
+\begin{lstlisting}
+:Object rdfs:subclassOf owl:Thing    
+\end{lstlisting}
+
+
+Moreover we can also enforce disjointness between the concepts: see Fig. \cite{fig:disjointness}.
+
+\begin{figure}[H]
+  \centering
+\begin{align*}
+  Object \sqcap Concept \equiv \bot \\  
+  Object \sqcap Event \equiv \bot \\  
+  Object \sqcap Actor \equiv \bot \\  
+  Concept \sqsubseteq Actor \equiv \bot  \\	 
+  Concept \sqsubseteq Event \equiv \bot   \\	
+  Event \sqsubseteq Actor \equiv \bot \\ 
+\end{align*}
+\caption{Top Ontology Classes Disjointness}
+\label{fig:disjointness}
+\end{figure}
+
+\subsection{Domain specific ontologies}
+Next we can instantiate the following top ontology with the concrete ontology for our DestiRec use case. Any kind of recommendation system is concerned mainly with two class entities in its knowledge base: mapping between users and recommended item. Thus, two most important entities are users and regions in case of DestiRec. Let us start with region specific classes.
+
+We would like to specify the regions using the following constraints:
+\begin{enumerate}
+    \item \texttt{:ParentRegion} is a class that has more than one child connected by a relation \texttt{geo:sfWithin} (from semantic vocabulary by geo). 
+    \item \texttt{:LeafRegion} is a class that does not have children connected and has only one parent relation 
+    \item \texttt{:TopRegion} is a class that does not have any parent connection (no outgoing \texttt{geo:sfWithin} is available). 
+\end{enumerate}
+
+We also want to specify that if a region is a parent region, then it is explicitly via semantics the union of all its children. Initially in the first draft, \texttt{:LeafRegion} did not have any incoming connections. However, this is beyond the expressivity of the DL. Description Logic cannot deal with individuals that comprise a higher entity that is why we can express this only using FOL in the following way:
+$$
+\forall x(Region(x)) \iff \exists Region_i(Region_i(x)  \wedge  sfWithin(Region_i, Region)) 
+$$
+
+However, we will restrict this rule by only categorizing \texttt{:ParentRegion} and \texttt{:LeafRegion} and not defining them as in FOL. 
+\begin{align}
+Region \sqsubseteq Object \\ 
+Region \equiv ParentRegion \sqcup LeafRegion \\
+\end{align}
+
+\texttt{LeafRegion definition}: 
+\begin{align}
+LeafRegion \equiv Region \sqcap \neg sfWithin^{-1}.Region \sqcap (=sfWithin.Region)
+\end{align}
+
+\texttt{ParentRegion} definition is then:
+\begin{equation}\label{eq:parent-leaf-initial}
+\begin{aligned}
+ParentRegion \sqsubseteq Region \sqcap \\
+\forall sfWithin^{-1}.Region \sqcap (\leq 1 \ sfWithin.Region ) \sqcap (\ge 1 sfWithin^{-1}.Region) \\
+LeafRegion \sqcap ParentRegion \equiv \bot
+\end{aligned}
+\end{equation}
+
+The rules look logically correct, however, if one tries to run this version of ontology in the database the reasoner will fail to recognize it. There are two main problems with the above rules: 
+
+\begin{enumerate}
+    \item OWL inherently understands negations differently, from how we understand. In OWL identifying that something is not existent, is impossible due to Open World Assumption.
+    \item The rules are too complicated to be executed even under OWL DL profile. Using self-served reasoning HermiT for backend application causes enormous ontologies execution times. 
+\end{enumerate}
+
+To define even approximately \texttt{:ParentRegion} we need to define RBox of the ontology. Let us start with \texttt{:sfWithin} definition. This definition of RBox \texttt{:sfWithin}  will be foundational for further reasoning capabilities of the DestiRec KG: 
+
+\begin{equation}\label{eq:sfWithin}
+\begin{aligned}
+sfWithin \sqsubseteq Region \times Region \\
+sfWithin^{-1} \equiv sfContains \\
+\le 1 \ sfWithin  \\
+\forall x. \neg sfWithin(x, x) \\
+sfWithin \sqsubseteq \neg sfWithin^{-1}\\
+\end{aligned}
+\end{equation}
+
+To go beyond simple \textbf{TBox} constraints and work meaningfully with \textbf{RBox} axioms, we introduce the inverse object property axiom:
+
+\begin{equation}
+  \texttt{:sfContains} \equiv \texttt{:sfWithin}^{-1}
+\end{equation}
+
+In RDF, since graph edges are directed, this axiom enables the reasoner to automatically infer the inverse triple. That is, from:
+
+\begin{equation}
+  \texttt{:CentralMacedonia :sfWithin :Greece}
+\end{equation}
+
+we can logically entail:
+
+\begin{equation}
+  \texttt{:Greece :sfContains :CentralMacedonia}
+\end{equation}
+
+This follows from standard semantics of inverse properties in Description Logic:
+
+\begin{equation}
+  \{ \texttt{sfContains} \equiv \texttt{sfWithin}^{-1},\ \texttt{sfWithin}(\texttt{:CM}, \texttt{:GR}) \}
+  \models
+  \texttt{sfContains}(\texttt{:GR}, \texttt{:CM})
+\end{equation}
+
+\noindent
+Hence, \texttt{:sfContains} is not explicitly asserted in the data but is derived through reasoning based on RBox axioms. You can see the example of how inferencing works in GraphDB in the Fig. \ref{fig:rdf-inference-sf-contains}.
+
+
+\begin{figure}[H]
+  \centering
+
+  \subfloat[Inference On SPARQL query result\label{fig:inference-on-sf-contains-rdf}]{
+    \includegraphics[width=1\linewidth]{figures/inference-showcase/inference-on.png}
+  }
+  \vspace{1em} % optional vertical spacing
+
+  \subfloat[Inference Off SPARQL query result\label{fig:inference-off-sf-contains-rdf}]{
+     \includegraphics[width=1\linewidth]{figures/inference-showcase/inference-off.png}
+  }
+  \label{fig:rdf-inference-sf-contains}
+\end{figure}
+
+Another important consequence of Eq. \ref{eq:sfWithin} is the declaration that \texttt{sfWithin} is a \emph{functional} object property. This means that any given region can be directly contained within \emph{only one} parent region. As such, \texttt{sfWithin}, being non-transitive and functional, cannot support multiple parent assignments. The following example illustrates a scenario that violates this constraint:
+
+\begin{equation}\label{eq:not-allowed-sfWithin}
+\begin{aligned}
+  &\texttt{:CentralMacedonia :sfWithin :Greece} \\
+  &\texttt{:CentralMacedonia :sfWithin :Moldova} \quad \texttt{//  Not allowed: multiple parents}\\
+  &\texttt{//ambiguous hierarchy} \\
+\end{aligned}
+\end{equation}
+
+\noindent
+Such statements are logically inconsistent with the functional nature of \texttt{sfWithin}, which requires that each region be directly associated with exactly one parent in the spatial hierarchy.
+
+To define transitivity between regions, it was decided to create another IRI that would be a subset of the more specialized \texttt{sfWithin}: 
+\begin{equation}\label{eq:sfTransitiveWithin}
+\begin{aligned}
+    sfTransitiveWithin \sqsubseteq sfWithin  \\
+    sfWithin \sqsubseteq_+ sfWithin
+\end{aligned}
+\end{equation}
+
+
+
+Adding these two axioms helps us to simplify the \texttt{ParentRegion} definition to what will be a \texttt{ParentRegion} if it has a child using \texttt{sfContains} property and connected to at most one region using \texttt{sfWithin} relation: 
+\begin{equation}\label{eq:parentregionv2}
+\begin{aligned}
+    ParentRegion \equiv (\ge 1 sfContains.Region) \sqcap  (\le 1 sfWithin.Region)
+\end{aligned}
+\end{equation}
+
+% TODO: add proof images
+While this axiom is both \textbf{semantically correct} and \textbf{syntactically valid} in OWL DL and does not introduce inconsistencies in the ontology, it still causes performance degradation when executed using HermiT reasoner in the custom setup. The core issue lies in the \textbf{computational overhead introduced by expressive OWL constructs} particularly cardinality restrictions. The expression from DL logic is translated into OWL: 
+\begin{center}
+\texttt{ObjectMinCardinality(1 sfContains Region)}
+\end{center}
+
+Reasoners like HermiT, which operate on OWA do not generate new individuals to satisfy such constraints. Instead they attempt to validate the condition on existing data, often leading to expensive combinatorial inferences. This makes ontology reasoning a worst case scenario under OWL DL - \textbf{EXPTIME-complete}, which is impractical for any medium to large ontology like our KG is supposed to be. 
+
+Thus, we adjust our requirement for the \texttt{ParentRegion} in the following way: 
+\begin{equation}\label{eq:parentregionv2}
+\begin{aligned}
+    ParentRegion \equiv (\exists sfContains.Region) \sqcap Region
+\end{aligned}
+\end{equation}
+
+Which in simple terms means that \texttt{ParentRegion} is a \texttt{Region} in which exists connection to another \texttt{Region} via  \texttt{sfContains} relation. 
+
+\begin{figure}[H]
+  \centering
+
+  \subfloat[Inference On SPARQL query result\label{fig:rdf-parent}]{
+    \includegraphics[width=0.8\linewidth]{figures/inference-showcase/parentregion-query.png}
+  }
+  \vspace{1em} % optional vertical spacing
+
+  \subfloat[Inference Off SPARQL query result\label{fig:rdf-parent-off}]{
+     \includegraphics[width=0.8\linewidth]{figures/inference-showcase/parentquery-inf-off.png}
+  }
+  \caption{Inferred on vs Inferred off results for ParentRegion query}
+\end{figure}
+
+Figures \ref{fig:rdf-parent}, \ref{fig:rdf-parent-off} illustrate how class \texttt{ParentRegion} can be used, and if we switch off the inference in the UI, GraphDB will stop materializing new triples for the result and we will not see the \texttt{ParentRegion} class result in any triples in the queries output. 
+
+
+Now, as we have a fixed version for the \texttt{ParentRegion} class, we can try to do the same for the \texttt{LeafRegion}. However, an intrinsic and central property of the  \texttt{LeafRegion} is that it \textbf{does not have} any incoming \texttt{sfWithin} connections. This evokes several problem for the reasoner. Firstly, due to OWA it cannot guarantee that if we do not have any connections of the type \texttt{sfWithin}, it will be preserved in the future by a certain individual. Secondly, the computation again includes a very sophisticated statement to prove for the reasoner, the negative case that should imply a positive case. However, as mentioned before there is a third state that is usually not considered in CWA system, that it can be neither positive nor negative. Thus, reasoning is not applied and individuals are not classified as \texttt{LeafRegion}
+
+
+There are several strategies that could be applied here, however, the most obvious one, was to create a threshold term that will be the one pointing to the \texttt{LeafRegion} region. Unfortunately, this whole time I was missing one important part of my ontology, to which I came back later - leaf regions are not in fact endpoints of the information, as I have first envisioned them. Those would be another class which I later called \texttt{POIs}. This mistake of not having a complete, refined view on my system made me to first come to the workaround through so called \texttt{EmptyRegion}. 
+
+
+\texttt{EmptyRegion} is a special subclass of the region that does not have any information beside being created specifically for the regions that do not have children. Once the child is created an automatic script removes them from that individual, effectively changing their class entailment. The pseudo logic here is the following:
+
+\begin{figure}[H]
+  \centering
+  \begin{tabular}{c}
+  \begin{lstlisting}[language=python]
+    if created_region has parent:
+        remove parent_region : EmptyRegion
+
+    if created_region has no children:
+        add created_region rdf:type EmptyRegion
+  \end{lstlisting}
+  \end{tabular}
+  \caption{Adding leaf regions}\label{fig:leaf-region}
+\end{figure}
+
+The rules that were added to DL at the same time are: 
+\begin{equation}\label{eq:empty}
+\begin{aligned}
+    EmptyRegion \sqsubseteq Region \sqcap \bot \sqcap (\exists sfWithin.Region)  \\
+    emptyRegion \in EmptyRegion \\
+    LeafRegion \equiv Region \sqcap (\exists sfContains.EmptyRegion) \sqcap (\exists sfWithin.Region)
+\end{aligned}
+\end{equation}
+
+This however, was fundamentally wrong modelling, since I have explicitly defined before that $LeafRegion \sqcap ParentRegion \equiv \bot$ meaning we cannot have a region that is either of those. This created inconsistency for the reasoner which it could not solve, so it was adding all the possible classes for the \texttt{emptyRegion} individual:
+\begin{figure}[H]
+  \centering
+  \begin{tabular}{c}
+  \begin{lstlisting}[language=python]
+    :emptyRegion rdf:type :LeafRegion :Region :EmptyRegion
+  \end{lstlisting}
+  \end{tabular}
+  \caption{Adding leaf regions}\label{fig:wrong-class-assessment}
+\end{figure}
+
+This issue could be solved only by introducing another entity in the hierarchy called \texttt{:RegionLike}. This way we could reduce our dependency on the class \texttt{:Region} and talk about \texttt{:RegionLike} when its convenient (for example for definition of \texttt{:sfWithin} range and domain). This also became handy when the final structure was completed and it turned out that the features were not in fact properties of the \texttt{:LeafRegion}, but of another entity called \texttt{:POI}. Next we will talk about the overall architectural idea and the propagation of the features. 
+
+\subsection{Central idea of the Semantic Recommender System}
+
+Before we begin our recommender system refactoring let us look at the initial state of DestiRec. The idea of DestiRec is to provide recommendations based on the user input, which is a description of content-based recommended system design. It means that by having certain properties which the user can adjust recommendation system is allowed to make a filtering decision and give top-N regions as recommendation. 
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[height=0.4\textheight]{figures/destirec-initial.jpg}
+  \caption{DestiRec initial version}
+  \label{fig:destirec-initial}
+\end{figure}
+
+The extension made during this thesis mostly focuses on the preferences and the primary way of getting recommended scores. The idea is to leave the current user experience while redefining the backend, thus the following questions arise: 
+
+\begin{enumerate}
+    \item How are the regions related to their subregions?
+    \item How to make them interconnected in a meaningful way?
+    \item Can the user choose to which region level he wants to be recommended?
+\end{enumerate}
+
+Answering the above questions leads us to the foundations of our current architecture. The architectural decision, as stated before, was to make parent region dependent on the features of its children region. In the current version of the architecture, it was decided that the source of truth for any scoring information lies in the Points of Interest on the Map. Each POI will represent a certain feature from the predefined set, and \textbf{only they} are responsible for the score generation of the upper layers. 
+
+The following setup provides a good example. We have a city \texttt{:Budapest} as our \texttt{:LeafRegion}. \texttt{:Budapest} has three points of interest, mainly \texttt{:BudapestParliament}, \texttt{:BudaCastle} and \texttt{:PartyStreet}. Let us show the approximate scoring done on these POIs and this region:
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{cccc}
+    \toprule
+       Region/POI  & Feature & Score Function & Score \\
+    \midrule
+        PartyStreet & Entertainment &  $x$  & 67 \\
+        BudapestParliament & Architecture & $x$   & 80 \\
+        BudaCastle & Architecture &  $x$ & 60 \\
+        Budapest & Architecture   &  $\sum_{poi}poi.score | poi \in Feature$ & 70  \\
+        Budapest & Entertainment   &  $\sum_{poi}poi.score | poi \in Feature$ & 67  \\
+    \bottomrule
+    \end{tabular}
+    \caption{Scores propagation example}
+    \label{tab:scores-propagation}
+\end{table}
+
+The propagation uses DL rules and is not presented in the database's explicit graph. Moreover, the user can choose a level of regions for which he would like to get recommendations. These are two preconditions is what we will need for our recommendation to happen. Next, let us look at how user preferences and POIs are represented in the ontology design. 
+
+\subsection{POIs and Attributes in Application Modelling}
+An updated region ontology will look the following way:
+
+\begin{equation}\label{eq:empty}
+\begin{aligned}
+    POI \sqsubseteq RegionLike \sqcap (\exists sfWithin.Region) \sqcap (\exists hasFeature.Feature)  \\
+    LeafRegion \equiv Region \sqcap (\exists sfContains.POI) \sqcap (\exists sfWithin.Region) \\ 
+    ParentRegion \equiv Region \sqcap (\exists sfContains.Region)
+\end{aligned}
+\end{equation}
+
+\texttt{:Preferences} is another collection of TBox entities that are directly connected to the \texttt{:User} class. Each user has its unique set of preferences which provides a baseline for future collaborative filtering strategies, but for now act as a layer that encapsulates all mappings between features and scores that a user would prefer to have for certain features: 
+
+\begin{equation}\label{eq:empty}
+\begin{aligned}
+    User \equiv Actor \sqcap (\exists email.String) \sqcap (\exists userName.String)\\ 
+    Preference \equiv Concept \sqcap (hasAuthor.User)  \sqcap (\exists hasAttribute.Feature)
+\end{aligned}
+\end{equation}
+
+We can specify the exact number of attributes that the user can set, however, this would only cause exponential materialization cost and no modelling benefits. 
+
+The attributes are a special group of classes being responsible for containing scores. These attributes can be switched on and off and also have direct connection to either a \texttt{Region} or a \texttt{UserPreference}. Let use define these as well:
+\begin{equation}
+    \begin{aligned}
+    ScoredAttribute \equiv Concept \sqcap (\exists hasScore.Integer) \sqcap (\exists hasScore.Integer) \\ 
+    RegionAttribute \equiv ScoredAttribute \sqcap \exists hasConcept^{-1}.Region  \\
+    PreferenceAttribute \equiv ScoredAttribute \sqcap \exists hasConcept^{-1}.Preference \\ 
+    Attribute \equiv RegionAttribute \sqcup PreferenceAttribute 
+\end{aligned}
+\end{equation}
+
+
+In the original application we have several attribute types like \texttt{:Month} and \texttt{:Budget}, which are not in the scope of the current thesis paper. Instead we fully focus on the regions' features and their meaning:
+
+\begin{equation}
+    \begin{aligned}
+    Feature \equiv Attribute \sqcap (\exists hasRegionFeature.RegionFeature) \\ 
+    RegionFeature \equiv \{ Nature, Architecture, 
+    \\ Hiking, Wintersports, Watersports,  Beach, Culture,
+    \\ Culinary, Entertainment, Shopping \}
+\end{aligned}
+\end{equation}
+
+\texttt{:RegionFeature} term is a special class known in DL as nominal. Nominal classes are constructed directly from the enumeration of the individuals, like here. Later the features themselves can be extended into the taxonomy (e.g \texttt{Nature} and \texttt{Beach} could be put as a subclass of \texttt{Natural} while the others into the \texttt{Artificial} or \texttt{Anthropomorphic}). Here are also some of the rules for the \textbf{RBox} entities to support \textbf{TBox} definitions.
+
+\begin{equation}
+    \begin{aligned}
+    hasConcept \sqsubseteq (Actor \sqcup Object) \times Concept  \\ 
+    hasConcept \sqsubseteq \neg hasConcept^{-1} \\
+    hasAttribute \sqsubseteq hasConcept \\ 
+    hasFeature \sqsubseteq (Actor \sqcup Object) \times Feature  \\
+    hasRegionFeature \sqsubseteq Feature \times RegionFeature \\
+    \le 1 hasRegionFeature 
+    preferenceAuthor \sqsubseteq Attribute \times User \\ 
+    \le 1 \ preferenceAuthor \\
+    preferenceAuthor \sqsubseteq hasConcept^{-1}
+    \end{aligned}
+\end{equation}
+
+
+\section{Semantic Attribute Classification}
+
+This section mostly discusses how using the current ontology setup we can provide the database with the quality attributes, that will be assigned to the regions and propagated bottom-up. Since we have defined the most important  \textbf{RBox}, \textbf{TBox} and \textbf{ABox} properties we have come to one of the ideas for the semantic classification that will later help to obtain the recommendations from the RDF database. 
+
+The inferred classes that are presented in this section result in the several recommendation strategies some semantic based, and some programmatic. 
+
+Let us first define a class defined by the nominals which will represent the "goodness" of the attribute based of score:
+
+$$
+\begin{aligned}
+Quality \equiv Concept  \sqcap (=1 \ lower) \sqcap (=1 \ upper) \\
+Poor \sqsubseteq Quality \ \sqcap (lower = 0) \sqcap (upper = 25)  \\  
+Fair \sqsubseteq Quality \ \sqcap (lower = 25) \sqcap (upper = 50) \\ 
+Average \sqsubseteq Quality \sqcap (lower = 50) \sqcap (upper = 75) \\ 
+Good \sqsubseteq Quality \sqcap (lower = 75) \sqcap (upper = 100)  \\ 
+\end{aligned}
+$$
+
+Next we define the subclasses of quality for each \texttt{:RegionFeature} nominal that will be one of these instances. Even though the following rules do not follow the standard convention of DL syntax, we will still use it, since having 10 \texttt{RegionFeature} and 5 \texttt{Quality} classes will only result in 50 classes, which is programmable and could be expressed in DL using programming tools. 
+
+\begin{equation}
+\begin{aligned}
+&\forall Q \in \mathit{Quality},\ \forall R \in \mathit{RegionFeature}:\quad \\
+&Q_R \equiv 
+Region 
+\sqcap \exists \mathit{hasAttribute}.(Feature \sqcap \exists \mathit{hasRegionFeature}.\{R\}) \\
+&\quad\sqcap \mathit{hasScore}.(\mathbb{Z}^{< Q.\mathit{upper}}) 
+\sqcap \mathit{hasScore}.(\mathbb{Z}^{\ge Q.\mathit{lower}})
+\end{aligned}
+\end{equation}
+
+
+However this version of the classification is still quite naive and does not use the structure provided by the hierarchical nature of the region and sub-regions. Thus we have to make a distinction between generating the class of $Q_R$ from \texttt{POI} (originally was \texttt{LeafRegion} and not \texttt{POI}). For any \texttt{Region} it logically follows that its "goodness" for the specific property will be defined by its sub-regions. This presents certain difficulties in terms of representation of this logic in DL. 
+
+
+\subsection{Hierarchical attributes classification}
+
+One idea could be to select a hyperparameter that will define the lower threshold for the class classification. There are several problems with this approach:
+
+\begin{itemize}
+    \item \textbf{Hyperparameter selection} - how to make sure that a certain region inherits scores from its children? How to define this threshold and not compromise the propagation idea?
+    \item \textbf{Inapplicable for our setting} - this approach distorts too much in terms of what will be selected as the quality class. Let us imagine that selecting threshold $\frac{1}{5}$ is sub-optional and enough for classification (e.g. if region has 1/5 POI that contain \texttt{:Good} quality for the region it is indeed \texttt{:Good}). But what if we have several qualities that have same proportion? 
+\end{itemize}
+
+This is why we can try to use a \textbf{Majority selection} rule. We will simply select majority class for the parent region (1 \texttt{:Good} nature, 4 \texttt{:Bad} nature children will result in the parent region having a \texttt{:Bad} class). At the same time the same region can be in multiple quality region classes, since if two qualities win majority there is no other straightforward solution, then just accepting both classes as valid. This can be conceptualized formally:
+
+$$
+\begin{aligned}
+MajorityFeature \equiv Feature \sqcap hasMajority.Integer \sqcap hasScore.\{0\} \\
+\end{aligned}
+$$
+First we add majority to the new  \texttt{:MajorityFeature} class. The majority will be hard-coded on the regions initialization step. Then we just simply add \texttt{:MajorityFeature} class feature as part of the \texttt{:Region} DL axiom. This way we can come up to the class of \texttt{:Q\_R} class which will be representative of all the regions which have the following quality for a certain feature: 
+
+\begin{align}
+Q^{\text{Region}}_{\text{Feature}} \equiv\ 
+& \text{Region} \\
+\sqcap\ 
+& \exists\, \text{hasAttribute}.(
+  \text{Feature} \sqcap 
+  \exists\, \text{hasRegionFeature}.\{R\} \sqcap 
+  \exists\, \text{hasMajority}.Boolean
+) \\
+\sqcap\ 
+& \exists\, \text{hasRegionFeature}.(
+  \{R\} \sqcap 
+  \exists\, \text{hasMajority}.(
+    \textsf{sfDirectlyWithin}^{-1}.\{Q^{\text{Leaf}}_R\}
+  )
+)
+\end{align}
+
+Which basically means to collect the regions that have in their children regions collected feature $F$ with with quality $Q$. Unfortunately, the statement written above is not DL compatible. DL does not allow to have instance based restriction, since it can make the calculation undecidable. Thus, even with precomputed \texttt{hasMajority} elements we still reach a bottleneck in the usability of the reasoning. 
+
+
+We have several strategies to tackle this limitations: 
+
+\begin{enumerate}
+    \item Create a separate class of quality for each region - means each individual will have to be set into ontology as a separate class.
+    \item Execute a pre-computation step on the Java backend to fill the gaps for the regions, and update each time when one of the regions is updated.
+    \item Use \textbf{SWRL} and consequently embedded rules in the Java backend code
+    \item Use \textbf{.pie} standard of the GraphDB for the rule specification. \textbf{.pie} files of GraphDB are able to support rules with arithmetic's and other parameters which are beyond standard DL.
+\end{enumerate}
+
+
+However, all these solutions are problematic since all of them provide the structure which is either:
+
+\begin{enumerate}
+    \item Beside the DL expressibility
+    \item Requires manual computation
+    \item Is too complex to set it up in real production KG environment
+\end{enumerate}
+
+\subsection{Switching perspective to untie recursion knot}
+
+Until now the preferred approach of addressing the classification of the parent and child regions is to use the \textbf{TBox} possibilities and construction rules, via classes. \textbf{TBox} itself is very limited, moreover since \textbf{TBox} instances is a huge \textbf{ABox} set it is usually slow as well. To solve the \texttt{recursive knot} of \texttt{FeatureQuality} classes, we need to introduce \textbf{RBox} into the modelling. This will result in refactored class modelling as well.
+
+We will use \texttt{hasQuality} relation which in itself is a parent class for the quality classification. Let's define it in our \textbf{RBox}: 
+
+\begin{align}
+% &hasQuality \equiv Feature \times Quality \\
+% &\ge 1 \ hasQuality \ \sqcap  \le |Quality| \\
+&Q_R^{\text{Leaf}} \equiv LeafRegion \sqcap \exists hasAttribute.\left(Feature \sqcap \exists hasRegionFeature.\{R\}\right) \notag \\
+&\hspace{3.5em} \sqcap\ hasScore.(Integer[< Q.upper]) \sqcap hasScore.(Integer[\ge Q.lower]) \\
+&Q_R^{\text{Parent}} \equiv ParentRegion \sqcap \exists hasAttribute.\left(Feature \sqcap \exists hasRegionFeature.\{R\} \sqcap hasMajority\right) \notag \\
+&\hspace{3.5em} \sqcap\ \exists(= hasRegionFeature.\{R\}.hasMajority \circ sfDirectlyWithin^{-1}.\{Q_R^{\text{Leaf}}\}) 
+\end{align}
+
+
+What it means is just that now we from any feature we have \texttt{:hasQuality} inferred to the actual quality of this \texttt{:Feature}. However, this needs to be done for every feature and every quality in the following way: 
+\begin{align}
+&\forall F \in Feature  \\ 
+&has\{F\}Quality \sqsubseteq hasQuality 
+\end{align}
+
+We can also define \texttt{:belongsTo} instead of inheritance using composition and \textbf{TBox}. Here we will use the polymorphic feature of RDF, where even properties can act as subjects. This allows us treat \texttt{:forFeature} as a \textbf{TBox} instance and define the following: 
+
+\begin{align}
+&hasQuality \equiv Concept \sqcap \exists forFeature.Feature \\
+&forFeature \equiv belongsTo \times Feature \\
+\end{align}
+
+We can further extend our axioms, by providing the following rules that generalize the souring of the score itself 
+\begin{align}
+&hasQuality \equiv Feature \times Quality \\
+&origin \equiv  hasQuality \times (Region \sqcup Integer) \\
+&hasFeatureQuality \equiv hasFeature \ \circ \  hasQuality 
+\end{align}
+
+Even though this provides additional context for the qualities, modelling this is might add additional complexities to already complex setup. However, even with the simple definition of the \texttt{:hasQuality} we still have to reformulate \texttt{:POI} TBox axioms. 
+\begin{align}
+\textsf{POI} \sqsubseteq\ & \textsf{RegionLike} \\
+& \sqcap\ \exists\, \textsf{sfWithin}.\textsf{Region} \\
+& \sqcap\ \exists\, \textsf{hasFeature}.\textsf{Feature} \\
+& \sqcap\ \forall\, \textsf{hasFeature}.(\textsf{Feature} \sqcap \exists\, \textsf{hasQuality}.\textsf{Quality})
+\end{align}
+
+This version of the POI class axiom introduces  \textbf{for each feature} from the attribute there must be a relation of the feature quality to the quality. 
+
+What else is great about this approach is that now we do not need to redefine the \texttt{:Region} class, we will put the logic of inferencing the \texttt{hasFeatureQuality} relations into the  \textbf{RBox} using composition constructor of DL:
+
+\begin{align}
+&\forall F \in Feature: \\
+& sfWithin \ \circ  has{F}Quality  \sqsubseteq has{F}Quality 
+\end{align}
+
+What this formula implies is that if we have a composition of  \texttt{:sfWithin} and \texttt{:hasFeatureQuality} then the region that is \texttt{:sfWithin} points to the same \texttt{Quality} class using \texttt{:hasFeatureQuality}. This way we have successfully achieved \texttt{:Quality} aggregation for the regions. 
+
+
+This way we have also solved two initial problems of the previous solution:
+\begin{enumerate}
+    \item Multiplicity of relations from one class - a parent region can be both good and bad, the quantity will decide which one it is - flexible and reasonable setup. Was achieved by switching through \textbf{RBox}
+    \item  Recursion is not supported by the native OWL and DL - switching to composition in the definition of the parents relations
+\end{enumerate}
+
+
+Thus we have solved, the "recursive knot" by switching perspective and untying recursive nature of the regions.
+
+
+\subsection{Experiments}
+After region or user preference gets added to the database, the code first generates all the ontology rules for the quality generation. Let us look how we can get all the qualities for a certain \texttt{:POI}. 
+
+\begin{figure}[H]
+  \centering
+
+  \subfloat[Inference On SPARQL query result\label{fig:bigraph-rdf}]{
+    \includegraphics[width=0.6\linewidth]{figures/inference-showcase/query-quality.jpg}
+  }
+  \vspace{1em} % optional vertical spacing
+
+  \subfloat[Inference Off SPARQL query result\label{fig:rdf-real}]{
+     \includegraphics[width=0.6\linewidth]{figures/inference-showcase/query-quality-off.jpg}
+  }
+  \caption{Quering qualities for the POIs}
+\end{figure}
+
+We can see how the qualities are directly bound to POI, without using \texttt{:Feature} subquery for quality pattern matching. Also this works only if the inference is on during lifetime (and if the POIs/regions/users have been migrated properly via RDF4J backend). 
+
+
+Let us now make something more concrete. We can select also all the qualities for the region and match them with the features to which they correspond (in case of POIs we just have one feature so outputting feature nominal is enough). 
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[height=0.4\textheight]{figures/inference-showcase/select-poi-quality.jpg}
+  \caption{Quality of POI feature}
+  \label{fig:qualitu-poi-feature}
+\end{figure}
+
+Now in the ontology we have the following hierarchy of the the regions (informally, not enforced via OWL rules):
+
+\begin{tikzpicture}[
+    node distance=2.5cm and 1.5cm,
+    every node/.style={
+        draw=none, 
+        rounded corners, 
+        minimum height=1cm, 
+        minimum width=3.2cm, 
+        align=center,
+        font=\small
+    },
+    every path/.style={
+        ->, 
+        thick, 
+        >=Stealth
+    },
+    edge label/.style={
+        draw=none,
+        font=\small,
+        pos=0.5
+    }
+]
+
+% Matrix of nodes (no fit node = no border)
+% \matrix (m) [matrix of nodes, column sep=2.2cm, row sep=2.2cm, nodes={anchor=center}, ampersand replacement=\&] {
+%     POI          \& District     \& Country        \\
+%     Region of the continent \& Continent    \& Earth     \\
+% };
+
+\matrix (m) [
+    matrix of nodes,
+    column sep=2.2cm,
+    row sep=2.2cm,
+    nodes={
+        draw, % override global draw here
+        rounded corners, 
+        minimum height=1cm, 
+        minimum width=3.2cm, 
+        font=\small,
+        align=center
+    },
+    ampersand replacement=\&
+]
+{
+    :POI          \& :District or :LeafRegion     \& :Country        \\
+    :ContinentRegion \& :Continent    \& :Earth     \\
+};
+
+% Arrows
+\draw (m-1-1) -- node[above, edge label]{:sfWithin} (m-1-2);
+\draw (m-1-2) -- node[above, edge label]{:sfWithin} (m-1-3);
+\draw (m-1-3) -- node[right, edge label]{:sfWithin} (m-2-1);
+\draw (m-2-1) -- node[above, edge label]{:sfWithin} (m-2-2);
+\draw (m-2-2) -- node[above, edge label]{:sfWithin} (m-2-3);
+\end{tikzpicture}
+
+Let us try to fetch for the \texttt{:LeafRegion} its qualities. Let us say that we are interested in city \texttt{:Zagreb} and we want to explore which features with what qualities it has. With a little more sophisticated query we can do exactly that. Again we can see that the its not the features that are attached to \texttt{:Zagreb} since according to our rules it logically cannot have it. But we can still see the qualities that were propagated up from the POI's. On another note, we can see how generalization of \texttt{:hasFQuality} as extensions of  \texttt{:hasQuality} allows us to query all the permutations of the $Feature \times Quality$ object property permutations. 
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[height=0.4\textheight]{figures/inference-showcase/select-leaf-region-fq.jpg}
+  \caption{Qualities and features that region \texttt{:Zagreb} has}
+  \label{fig:quality-zagreb}
+\end{figure}
+
+
+We can go further and select those POI's as well to see that is the actual impact that they have on the region. We can validate the query by using another one which selects POI's under a certain region. This provides transparency and traceability of the current scores, and qualities correspondingly. Naturally, we have to have inference mode on in the database, otherwise we get no results.  
+
+\begin{figure}[htbp]
+  \centering
+
+  \subfloat[Inference of the leaf region quality scores\label{fig:leaf-quality}]{
+    \includegraphics[width=0.4\linewidth]{figures/inference-showcase/select-scores-qualities.jpg}
+  }
+
+  \subfloat[Inference of the POIs that belong to a certain region\label{fig:rdf-real}]{
+     \includegraphics[width=0.4\linewidth]{figures/inference-showcase/select-pois-in-leaf-region.jpg}
+  }
+  \caption{Quering qualities for the Leaf Region}
+\end{figure}
+
+Another idea might be to query all the regions in the order of them having most of the features or qualities. Even though, it is not a very good metric for filtering of the regions, for the reason we will be talking about later, it still provides some basic recommendation workflow.   
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.6\linewidth]{figures/inference-showcase/count-region-features.jpg}
+  \caption{Sorting based counting of the region features from its children}
+  \label{fig:counting-region}
+\end{figure}
+
+As it can be seen, it is possible to create different variations of the query, depending on the properties, or features the user is interested in, this model provides a comprehensive results, having not just a syntactical but hierarchical semantic behind it.  
+
+
+\section{Importance of qualities classification inferences}
+The qualities classification via inference provides a solid foundation for the upcoming algorithms. They lay down the structural dependencies between regions, features and qualities, which could be used for further heuristics in the next stages.
